@@ -637,3 +637,22 @@ export async function createProduct(body: CreateProductPayload): Promise<Product
   const { data } = await http.post<Product>("inventory/products/", body)
   return data
 }
+
+export interface UpdateProductPayload {
+  name?: string
+  price?: number
+  stock?: number
+  description?: string | null
+  product_type?: { id: number } | { id: null; name: string } | null
+}
+
+/** ویرایش محصول انبار (نام، قیمت، موجودی، نوع، توضیحات) */
+export async function updateProduct(id: number, body: UpdateProductPayload): Promise<Product> {
+  const { data } = await http.patch<Product>(`inventory/products/${id}/`, body)
+  return data
+}
+
+/** حذف محصول انبار */
+export async function deleteProduct(id: number): Promise<void> {
+  await http.delete(`inventory/products/${id}/`)
+}

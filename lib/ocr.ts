@@ -2,74 +2,26 @@ import type { Plate } from "./types"
 import { PLATE_LETTERS } from "./types"
 
 /**
- * پیش‌پردازش ملایم تصویر برای OCR
- * خاکستری‌سازی + افزایش کنتراست (بدون آستانه‌گذاری تند)
- * هدف: حفظ جزئیات حروف فارسی (نقطه‌ها و منحنی‌ها)
+ * تشخیص پلاک ایرانی از دوربین.
+ *
+ * راهبرد (مخصوص پلاک ایرانی):
+ *  1) بریدن نوار افقیِ وسطِ تصویر (منطبق با کادر راهنما) — نه مرکزِ مربعی.
+ *  2) بزرگ‌نمایی تا ~۱۱۰۰px تا ارتفاع کاراکترها برای OCR کافی شود.
+ *  3) خاکستری‌سازی + کشش کنتراست + باینری‌سازی Otsu (ورودی تمیز سیاه‌روی‌سفید).
+ *  4) دو پاس جداگانه با Tesseract:
+ *       - پاس «فقط ارقام» با whitelist → استخراج مطمئنِ ۷ رقم پلاک.
+ *       - پاس کامل (فارسی) → تشخیص حرف پلاک.
+ *  5) پارس مبتنی بر دنباله‌ی ارقام؛ اگر حرف نامطمئن بود، ارقام برگردانده می‌شود
+ *     تا کاربر فقط حرف را انتخاب کند (موفقیت جزئی).
  */
-function preprocessImage(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-) {
-  const imageData = ctx.getImageData(0, 0, width, height)
-  const data = imageData.data
 
-  // 1) خاکستری‌سازی
-  const gray = new Uint8ClampedArray(width * height)
-  for (let i = 0; i < data.length; i += 4) {
-    gray[i / 4] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2])
-  }
+// ─── ابزار ارقام ─────────────────────────────────────────────────────────────
 
-  // 2) افزایش کنتراست (کشیدن هیستوگرام) — بدون آستانه‌گذاری تند
-  let min = 255
-  let max = 0
-  for (let i = 0; i < gray.length; i++) {
-    if (gray[i] < min) min = gray[i]
-    if (gray[i] > max) max = gray[i]
-  }
-  const range = max - min || 1
-  for (let i = 0; i < gray.length; i++) {
-    gray[i] = Math.round(((gray[i] - min) / range) * 255)
-  }
-
-  // 3) تیز کردن ملایم (Unsharp Mask) — بهبود لبه‌های حروف
-  const sharpened = new Uint8ClampedArray(gray.length)
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const idx = y * width + x
-      const center = gray[idx] * 5
-      const neighbors =
-        gray[(y - 1) * width + x] +
-        gray[(y + 1) * width + x] +
-        gray[y * width + x - 1] +
-        gray[y * width + x + 1]
-      sharpened[idx] = Math.min(255, Math.max(0, center - neighbors))
-    }
-  }
-
-  // 4) نوشتن نتیجه
-  for (let i = 0; i < sharpened.length; i++) {
-    const idx = i * 4
-    data[idx] = sharpened[i]
-    data[idx + 1] = sharpened[i]
-    data[idx + 2] = sharpened[i]
-    data[idx + 3] = 255
-  }
-
-  ctx.putImageData(imageData, 0, 0)
-}
-
-/**
- * نقشه تبدیل اعداد عربی/انگلیسی به فارسی
- */
 const digitMap: Record<string, string> = {
   "0": "۰", "1": "۱", "2": "۲", "3": "۳", "4": "۴",
   "5": "۵", "6": "۶", "7": "۷", "8": "۸", "9": "۹",
 }
 
-/**
- * نقشه تبدیل اعداد فارسی/عربی به لاتین
- */
 const faDigitMap: Record<string, string> = {
   "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
   "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
@@ -77,81 +29,11 @@ const faDigitMap: Record<string, string> = {
   "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
 }
 
-/**
- * تبدیل هر کاراکتر عددی (فارسی/عربی/لاتین) به لاتین
- */
 function normalizeDigit(ch: string): string {
   return faDigitMap[ch] ?? ch
 }
 
-/**
- * تبدیل رشته لاتین به فارسی
- */
-function toFaDigits(s: string): string {
-  return s.split("").map((c) => digitMap[c] ?? c).join("")
-}
-
-/**
- * نقشه تبدیل حروف پلاک فارسی به معادل‌های قابل شناسایی
- */
-const persianLetterVariants: Record<string, string[]> = {
-  "الف": ["الف", "A"],
-  "ب": ["ب", "B", "ب"],
-  "پ": ["پ", "P"],
-  "ت": ["ت", "T"],
-  "ث": ["ث", "S"],
-  "ج": ["ج", "J"],
-  "د": ["د", "D"],
-  "ز": ["ز", "Z"],
-  "ژ": ["ژ"],
-  "س": ["س", "S"],
-  "ش": ["ش"],
-  "ص": ["ص"],
-  "ط": ["ط"],
-  "ع": ["ع", "A"],
-  "ق": ["ق", "G"],
-  "ل": ["ل", "L"],
-  "م": ["م", "M"],
-  "ن": ["ن", "N"],
-  "و": ["و", "V"],
-  "ه": ["ه", "H"],
-  "ی": ["ی", "Y"],
-}
-
-/**
- * ساخت map معکوس: هر variant -> حرف اصلی فارسی
- */
-const variantToLetter: Record<string, string> = {}
-for (const [letter, variants] of Object.entries(persianLetterVariants)) {
-  for (const v of variants) {
-    variantToLetter[v] = letter
-  }
-}
-
-/**
- * تلاش برای پیدا کردن حرف پلاک در متن OCR
- */
-function detectPlateLetter(text: string): string | null {
-  // ابتدا حروف فارسی مستقیم رو چک کن
-  for (const letter of PLATE_LETTERS) {
-    if (text.includes(letter)) return letter
-  }
-
-  // بعد variants رو چک کن (مثلاً B -> ب)
-  const words = text.split(/\s+/)
-  for (const word of words) {
-    if (word.length === 1) {
-      const mapped = variantToLetter[word]
-      if (mapped) return mapped
-    }
-  }
-
-  return null
-}
-
-/**
- * استخراج اعداد از متن (شامل فارسی، عربی، لاتین)
- */
+/** استخراج فقط ارقام (فارسی/عربی/لاتین → لاتین) به همان ترتیب متن */
 function extractDigits(text: string): string {
   return text
     .split("")
@@ -160,239 +42,235 @@ function extractDigits(text: string): string {
     .join("")
 }
 
+// ─── تشخیص حرف پلاک ──────────────────────────────────────────────────────────
+
+/** برخی خطاهای رایجِ OCR که حرف پلاک را با کاراکتر دیگری جابه‌جا می‌کند */
+const letterConfusion: Record<string, string> = {
+  "أ": "الف", "إ": "الف", "ا": "الف", "آ": "الف",
+  "ك": "ک", "ي": "ی", "ئ": "ی", "ى": "ی",
+  "ة": "ه", "ۀ": "ه",
+  "ڤ": "و", "ؤ": "و",
+}
+
+/** پیدا کردن حرف پلاک داخل متن OCR */
+function detectPlateLetter(text: string): string | null {
+  // واژه‌های ناحیه/پرچم را حذف کن؛ «ایران»/«IRAN» شامل حروف ن،ا،ی است که
+  // با حروف پلاک اشتباه گرفته می‌شوند و باید قبل از تشخیص حذف شوند.
+  const cleaned = text.replace(/ایران|iran|جمهوری|اسلامی|i\.?r\.?/gi, " ")
+
+  // ۱) حروف مجاز پلاک را مستقیم بگرد (طولانی‌ترین اول: «معلولین»، «الف»)
+  const sorted = [...PLATE_LETTERS].sort((a, b) => b.length - a.length)
+  for (const letter of sorted) {
+    if (cleaned.includes(letter)) return letter
+  }
+  // ۲) جایگزین‌های رایجِ اشتباهِ OCR
+  for (const [variant, letter] of Object.entries(letterConfusion)) {
+    if (cleaned.includes(variant) && PLATE_LETTERS.includes(letter)) return letter
+  }
+  return null
+}
+
+// ─── پیش‌پردازش تصویر (باینری‌سازی Otsu) ────────────────────────────────────
+
+/** آستانه‌ی بهینه‌ی Otsu از روی هیستوگرام خاکستری */
+function otsuThreshold(hist: number[], total: number): number {
+  let sumAll = 0
+  for (let i = 0; i < 256; i++) sumAll += i * hist[i]
+  let sumB = 0
+  let wB = 0
+  let maxVar = -1
+  let threshold = 127
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]
+    if (wB === 0) continue
+    const wF = total - wB
+    if (wF === 0) break
+    sumB += t * hist[t]
+    const mB = sumB / wB
+    const mF = (sumAll - sumB) / wF
+    const between = wB * wF * (mB - mF) * (mB - mF)
+    if (between > maxVar) {
+      maxVar = between
+      threshold = t
+    }
+  }
+  return threshold
+}
+
 /**
- * نتیجه پارس کردن پلاک — شامل وضعیت موفقیت
+ * خاکستری‌سازی → کشش کنتراست (صدک ۲ تا ۹۸) → باینری‌سازی Otsu،
+ * با تشخیصِ خودکارِ معکوس بودن (متن روشن روی زمینه‌ی تیره) تا خروجی همیشه
+ * «متن تیره روی زمینه‌ی روشن» باشد که Tesseract بهترین نتیجه را می‌دهد.
  */
+function preprocessToBinary(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+) {
+  const imageData = ctx.getImageData(0, 0, width, height)
+  const data = imageData.data
+  const n = width * height
+  const gray = new Uint8ClampedArray(n)
+
+  const hist = new Array(256).fill(0)
+  for (let i = 0; i < n; i++) {
+    const idx = i * 4
+    const g = Math.round(
+      0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2],
+    )
+    gray[i] = g
+    hist[g]++
+  }
+
+  // کشش کنتراست بر اساس صدک ۲ و ۹۸ (مقاوم به نقاط پرت)
+  const lowCount = n * 0.02
+  const highCount = n * 0.98
+  let acc = 0
+  let pLow = 0
+  let pHigh = 255
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v]
+    if (acc >= lowCount) { pLow = v; break }
+  }
+  acc = 0
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v]
+    if (acc >= highCount) { pHigh = v; break }
+  }
+  const range = Math.max(1, pHigh - pLow)
+
+  const stretched = new Uint8ClampedArray(n)
+  const hist2 = new Array(256).fill(0)
+  for (let i = 0; i < n; i++) {
+    const v = Math.min(255, Math.max(0, Math.round(((gray[i] - pLow) / range) * 255)))
+    stretched[i] = v
+    hist2[v]++
+  }
+
+  // آستانه‌ی Otsu
+  const th = otsuThreshold(hist2, n)
+
+  // تعداد پیکسل‌های تیره‌تر از آستانه
+  let darkCount = 0
+  for (let i = 0; i < n; i++) if (stretched[i] < th) darkCount++
+  // اگر تیره‌ها اکثریت باشند یعنی متن روشن روی زمینه‌ی تیره → معکوس کن
+  const invert = darkCount > n / 2
+
+  for (let i = 0; i < n; i++) {
+    let bin = stretched[i] < th ? 0 : 255
+    if (invert) bin = 255 - bin
+    const idx = i * 4
+    data[idx] = bin
+    data[idx + 1] = bin
+    data[idx + 2] = bin
+    data[idx + 3] = 255
+  }
+
+  ctx.putImageData(imageData, 0, 0)
+}
+
+// ─── پارس متن OCR ────────────────────────────────────────────────────────────
+
 export interface PlateParseResult {
   plate: Plate
   success: boolean
+  /** آیا حرف پلاک با اطمینان خوانده شد؟ اگر false کاربر باید حرف را انتخاب کند */
+  letterDetected: boolean
   message: string
 }
 
-/**
- * نتیجه OCR — شامل وضعیت و اطلاعات خطا
- */
-export interface OcrResult {
-  plate: Plate
-  success: boolean
-  message: string
-}
-
-/**
- * اعتبارسنجی نتیجه پارس شده پلاک
- */
-function validatePlate(result: { twoDigits: string; letter: string; threeDigits: string; region: string }): string | null {
-  // بررسی وجود همه فیلدها
-  if (!result.twoDigits || !result.letter || !result.threeDigits) {
-    return "نتوانستیم اطلاعات کامل پلاک را تشخیص دهیم"
-  }
-
-  // بررسی اعداد — باید فقط شامل ارقام باشن
-  if (!/^\d{2}$/.test(result.twoDigits)) {
-    return "خطا در تشخیص اعداد اول پلاک"
-  }
-
-  if (!/^\d{3}$/.test(result.threeDigits)) {
-    return "خطا در تشخیص اعداد دوم پلاک"
-  }
-
-  // بررسی حرف — باید یکی از حروف مجاز پلاک باشه
-  if (!PLATE_LETTERS.includes(result.letter)) {
-    return "خطا در تشخیص حرف پلاک"
-  }
-
-  // بررسی محدوده اعداد دو رقمی (معمولاً 10-99)
-  const twoNum = parseInt(result.twoDigits)
-  if (twoNum < 10 || twoNum > 99) {
-    return "اعداد اول پلاک نامعتبر است"
-  }
-
-  // بررسی محدوده اعداد سه رقمی (معمولاً 100-999)
-  const threeNum = parseInt(result.threeDigits)
-  if (threeNum < 100 || threeNum > 999) {
-    return "اعداد دوم پلاک نامعتبر است"
-  }
-
-  // بررسی کد شهر (اختیاری ولی اگه هست باید عدد باشه)
-  if (result.region && !/^\d{2}$/.test(result.region)) {
-    return "خطا در تشخیص کد شهر"
-  }
-
-  return null // بدون خطا
-}
-
-/**
- * پارس کردن متن OCR و استخراج اطلاعات پلاک
- */
-function parsePlateText(rawText: string): PlateParseResult {
-  const text = rawText
-    .replace(/[^\w\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF\s]/g, " ")
-    .trim()
-
-  console.log("[OCR] Raw text:", rawText)
-  console.log("[OCR] Cleaned text:", text)
-
-  const lines = text.split(/\n/).map((l) => l.trim()).filter(Boolean)
-  console.log("[OCR] Lines:", lines)
+function parsePlate(digitText: string, fullText: string): PlateParseResult {
+  // ارقام را از پاسِ «فقط ارقام» می‌گیریم؛ اگر خالی بود از متن کامل
+  const digits = extractDigits(digitText) || extractDigits(fullText)
+  const letter = detectPlateLetter(fullText)
 
   let twoDigits = ""
   let threeDigits = ""
-  let letter = ""
   let region = ""
 
-  // تلاش ۱: پیدا کردن خطی که الگوی "عدد حرف عدد" داره
-  for (const line of lines) {
-    const normalized = line
-      .replace(/[\s\-\/\\|]+/g, " ")
-      .trim()
-
-    // الگو: ۲ رقم + حرف + ۳ رقم (یا لاتین)
-    const digits = extractDigits(normalized)
-    const detectedLetter = detectPlateLetter(normalized)
-
-    if (detectedLetter && digits.length >= 3) {
-      letter = detectedLetter
-      // حرف رو از خط حذف کن و فقط اعداد رو بگیر
-      const parts = normalized.split(new RegExp(detectedLetter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), "i"))
-      const beforeLetter = extractDigits(parts[0] || "")
-      const afterLetter = extractDigits(parts[1] || "")
-
-      if (beforeLetter.length === 2 && afterLetter.length >= 3) {
-        twoDigits = beforeLetter
-        threeDigits = afterLetter.slice(0, 3)
-        // اگه اضافه اومد، ممکنه کد شهر باشه
-        if (afterLetter.length >= 5) {
-          region = afterLetter.slice(3, 5)
-        }
-      } else if (digits.length === 5) {
-        twoDigits = digits.slice(0, 2)
-        threeDigits = digits.slice(2, 5)
-      } else if (digits.length >= 5) {
-        twoDigits = digits.slice(0, 2)
-        threeDigits = digits.slice(2, 5)
-        // باقی‌مانده ممکنه کد شهر باشه
-        if (digits.length >= 7) {
-          region = digits.slice(5, 7)
-        }
-      }
-      break
-    }
+  // پلاک شخصی ایران: ۲ رقم + حرف + ۳ رقم + ۲ رقمِ کد شهر = ۷ رقم
+  if (digits.length >= 7) {
+    twoDigits = digits.slice(0, 2)
+    threeDigits = digits.slice(2, 5)
+    region = digits.slice(5, 7)
+  } else if (digits.length >= 5) {
+    twoDigits = digits.slice(0, 2)
+    threeDigits = digits.slice(2, 5)
+  } else if (digits.length === 4) {
+    twoDigits = digits.slice(0, 2)
+    threeDigits = digits.slice(2)
   }
 
-  // تلاش ۲: اگر حرف پیدا نشد، دنبال خطوط جداگانه بگرد
-  if (!twoDigits && !threeDigits) {
-    for (const line of lines) {
-      const detectedLetter = detectPlateLetter(line)
-      if (detectedLetter) {
-        letter = detectedLetter
-        const digits = extractDigits(line)
-        if (digits.length >= 5) {
-          twoDigits = digits.slice(0, 2)
-          threeDigits = digits.slice(2, 5)
-        } else if (digits.length === 4) {
-          // ممکنه اول/آخرش حذف شده باشه
-          twoDigits = digits.slice(0, 2)
-          threeDigits = digits.slice(2)
-        }
-        break
-      }
-    }
-  }
-
-  // تلاش ۳: فقط اعداد رو جمع‌وجور کن (بدون حرف)
-  if (!twoDigits && !threeDigits) {
-    let allDigits = ""
-    for (const line of lines) {
-      allDigits += extractDigits(line)
-    }
-    if (allDigits.length >= 5) {
-      twoDigits = allDigits.slice(0, 2)
-      threeDigits = allDigits.slice(2, 5)
-    } else if (allDigits.length >= 4) {
-      twoDigits = allDigits.slice(0, 2)
-      threeDigits = allDigits.slice(2)
-    }
-  }
-
-  // پیدا کردن کد شهر (ایران XX)
-  for (const line of lines) {
-    if (/ایران|iran/i.test(line)) {
-      const regionDigits = extractDigits(line)
-      if (regionDigits.length >= 2) {
-        region = regionDigits.slice(0, 2)
-      }
-    }
-  }
-
-  // اگر کد شهر پیدا نشد، دنبال خطی با ۲ رقم بگرد که جدا از خط اصلی باشه
+  // کد شهر را از خطی که کنارش «ایران/iran» هست هم امتحان کن
   if (!region) {
+    const lines = fullText.split(/\n/)
     for (const line of lines) {
-      const digits = extractDigits(line)
-      const hasLetter = detectPlateLetter(line) !== null
-      // خطی که فقط ۲ رقم داره و حرفی نداره
-      if (!hasLetter && digits.length === 2 && line.length < 10) {
-        region = digits
-        break
+      if (/ایران|iran/i.test(line)) {
+        const rd = extractDigits(line)
+        if (rd.length >= 2) { region = rd.slice(0, 2); break }
       }
     }
   }
 
-  console.log("[OCR] Parsed:", { twoDigits, letter, threeDigits, region })
+  const plate: Plate = { twoDigits, letter: letter ?? "", threeDigits, region }
 
-  const plate: Plate = {
-    twoDigits,
-    letter,
-    threeDigits,
-    region,
+  // اعتبارسنجی: هستهٔ پلاک ۲ رقم + ۳ رقم لازم است؛ حرف و کد شهر اختیاری‌اند
+  const twoOk = /^\d{2}$/.test(twoDigits) && parseInt(twoDigits) >= 10
+  const threeOk = /^\d{3}$/.test(threeDigits) && parseInt(threeDigits) >= 100
+  if (region && !/^\d{2}$/.test(region)) region = ""
+
+  if (!twoOk || !threeOk) {
+    return {
+      plate,
+      success: false,
+      letterDetected: !!letter,
+      message: "نتوانستیم ارقام پلاک را کامل تشخیص دهیم. نور و زاویه را بهتر کنید یا دستی وارد کنید.",
+    }
   }
 
-  // اعتبارسنجی نتیجه
-  const error = validatePlate(plate)
-  if (error) {
-    console.log("[OCR] Validation failed:", error)
-    return { plate, success: false, message: error }
+  if (!letter) {
+    return {
+      plate,
+      success: true,
+      letterDetected: false,
+      message: "ارقام خوانده شد؛ لطفاً حرف پلاک را انتخاب کنید.",
+    }
   }
 
-  console.log("[OCR] Validation passed")
-  return { plate, success: true, message: "" }
+  return { plate, success: true, letterDetected: true, message: "" }
 }
 
-/**
- * خواندن پلاک از تصویر دوربین با OCR
- */
+// ─── OCR اصلی ────────────────────────────────────────────────────────────────
+
 export async function ocrLicensePlate(
   video: HTMLVideoElement,
 ): Promise<PlateParseResult> {
-  const { createWorker } = await import("tesseract.js")
+  const { createWorker, PSM } = await import("tesseract.js")
 
-  const canvas = document.createElement("canvas")
-  const ctx = canvas.getContext("2d")!
-
-  // استفاده از وضوح بالاتر برای OCR بهتر
   const vw = video.videoWidth
   const vh = video.videoHeight
 
-  // برای پلاک، بخش مرکزی تصویر رو می‌گیریم (معمولاً پلاک وسط دوربینه)
-  const cropRatio = 0.6 // 60% مرکز تصویر
-  const cropW = Math.floor(vw * cropRatio)
-  const cropH = Math.floor(vh * cropRatio)
+  // بریدن نوار افقیِ وسط (منطبق با کادر راهنمای دوربین):
+  // تقریباً تمام عرض، و ~۵۰٪ ارتفاعِ مرکزی — تا ارقام و کد شهر بریده نشوند.
+  const cropW = Math.floor(vw * 0.96)
+  const cropH = Math.floor(vh * 0.5)
   const cropX = Math.floor((vw - cropW) / 2)
   const cropY = Math.floor((vh - cropH) / 2)
 
-  // اندازه واقعی برای OCR
-  const targetW = Math.min(cropW, 800)
-  const targetH = Math.floor((cropH / cropW) * targetW)
+  // بزرگ‌نمایی تا عرض هدف ~۱۱۰۰px برای وضوح بهترِ کاراکترها
+  const targetW = 1100
+  const targetH = Math.max(1, Math.floor((cropH / cropW) * targetW))
 
+  const canvas = document.createElement("canvas")
   canvas.width = targetW
   canvas.height = targetH
-
-  // رسم بخش مرکزی تصویر
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = "high"
   ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH)
 
-  // پیش‌پردازش تصویر
-  preprocessImage(ctx, targetW, targetH)
+  preprocessToBinary(ctx, targetW, targetH)
 
-  // اجرای OCR با زبان فارسی و انگلیسی
   const worker = await createWorker("fas+eng", undefined, {
     logger: (m) => {
       if (m.status === "recognizing text") {
@@ -401,51 +279,33 @@ export async function ocrLicensePlate(
     },
   })
 
-  // تنظیمات برای پلاک
-  await worker.setParameters({
-    tessedit_pageseg_mode: "6", // فرض یک بلوک متن یکپارچه (بهتر برای متن RTL)
-  })
+  try {
+    // پاس ۱: فقط ارقام (فارسی و لاتین) — یک خط
+    await worker.setParameters({
+      tessedit_char_whitelist: "0123456789۰۱۲۳۴۵۶۷۸۹",
+      tessedit_pageseg_mode: PSM.SINGLE_LINE,
+    })
+    const digitPass = await worker.recognize(canvas)
+    const digitText = digitPass.data.text
 
-  // OCR روی تصویر کامل
-  const fullResult = await worker.recognize(canvas)
-  const fullText = fullResult.data.text
+    // پاس ۲: متن کامل (برای حرف پلاک) — بدون whitelist، بلوک یکپارچه
+    await worker.setParameters({
+      tessedit_char_whitelist: "",
+      tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+    })
+    const fullPass = await worker.recognize(canvas)
+    const fullText = fullPass.data.text
 
-  // همچنین فقط نیمه پایین تصویر (احتمالاً حاوی کد شهر)
-  const bottomCanvas = document.createElement("canvas")
-  const bottomCtx = bottomCanvas.getContext("2d")!
-  bottomCanvas.width = targetW
-  bottomCanvas.height = Math.floor(targetH / 3)
-  bottomCtx.drawImage(
-    canvas,
-    0,
-    Math.floor((targetH * 2) / 3),
-    targetW,
-    Math.floor(targetH / 3),
-    0,
-    0,
-    targetW,
-    Math.floor(targetH / 3),
-  )
+    console.log("[OCR] digit pass:", JSON.stringify(digitText))
+    console.log("[OCR] full pass:", JSON.stringify(fullText))
 
-  await worker.setParameters({
-    tessedit_pageseg_mode: "7",
-  })
-  const bottomResult = await worker.recognize(bottomCanvas)
-  const bottomText = bottomResult.data.text
-
-  await worker.terminate()
-
-  console.log("[OCR] Full text:", fullText)
-  console.log("[OCR] Bottom text:", bottomText)
-
-  // ترکیب متن‌ها برای پارس کردن
-  const combinedText = fullText + "\n" + bottomText
-  return parsePlateText(combinedText)
+    return parsePlate(digitText, fullText)
+  } finally {
+    await worker.terminate()
+  }
 }
 
-/**
- * دریافت تصویر کپچر شده از دوربین (برای نمایش به کاربر)
- */
+/** گرفتن یک فریم از دوربین به‌صورت dataURL (برای نمایش پیش‌نمایش) */
 export function captureFrame(video: HTMLVideoElement): string {
   const canvas = document.createElement("canvas")
   canvas.width = video.videoWidth

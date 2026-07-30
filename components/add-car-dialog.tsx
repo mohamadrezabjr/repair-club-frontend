@@ -52,7 +52,7 @@ import { ServiceOrdersTab } from "@/components/service-orders-tab"
 import { ProductOrdersTab } from "@/components/product-orders-tab"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import type { ServiceOrder, ProductOrder, Visit } from "@/lib/types"
-import { ocrLicensePlate, captureFrame } from "@/lib/ocr"
+import { ocrLicensePlate } from "@/lib/ocr"
 import { toast } from "sonner"
 
 // ─────────────────── حالت‌های اولیه ───────────────────
@@ -388,15 +388,20 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
     setScanning(true)
     setOcrError("")
     try {
-      captureFrame(videoRef.current)
       const result = await ocrLicensePlate(videoRef.current)
       if (result.success) {
         set("twoDigits", result.plate.twoDigits)
-        set("letter", result.plate.letter)
         set("threeDigits", result.plate.threeDigits)
-        set("region", result.plate.region)
-        setOcrError("")
-        toast.success("پلاک با موفقیت خوانده شد")
+        if (result.plate.region) set("region", result.plate.region)
+        if (result.letterDetected && result.plate.letter) {
+          set("letter", result.plate.letter)
+          setOcrError("")
+          toast.success("پلاک با موفقیت خوانده شد")
+        } else {
+          // ارقام خوانده شد ولی حرف مطمئن نیست → کاربر حرف را انتخاب کند
+          setOcrError(result.message)
+          toast.info(result.message || "ارقام خوانده شد؛ حرف پلاک را انتخاب کنید")
+        }
       } else {
         setOcrError(result.message || "مشکل در خواندن پلاک")
         toast.error(result.message || "مشکل در خواندن پلاک")

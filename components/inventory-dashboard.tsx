@@ -11,6 +11,7 @@ import {
   Loader2,
   PackageX,
   PackagePlus,
+  Pencil,
   Search,
   Wallet,
   Warehouse,
@@ -23,6 +24,7 @@ import { MobileNav } from "@/components/mobile-nav"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { RestockDialog } from "@/components/restock-dialog"
 import { AddProductDialog } from "@/components/add-product-dialog"
+import { EditProductDialog } from "@/components/edit-product-dialog"
 import { fetchInventoryReport, fetchProducts } from "@/lib/api"
 import { formatToman, toFa } from "@/lib/format"
 import type { InventoryReport, Product } from "@/lib/types"
@@ -179,7 +181,7 @@ export function InventoryDashboard() {
               <span className="w-24 text-center">موجودی</span>
               <span className="w-28 text-left">قیمت واحد</span>
               <span className="w-32 text-left">ارزش موجودی</span>
-              <span className="w-24 text-center">عملیات</span>
+              <span className="w-40 text-center">عملیات</span>
             </div>
             <div className="divide-y divide-border">
               {filtered.map((p) => (
@@ -257,7 +259,7 @@ function ProductRow({
       </div>
 
       {/* عملیات */}
-      <div className="col-span-2 flex justify-end sm:col-span-1 sm:w-24 sm:justify-center">
+      <div className="col-span-2 flex justify-end gap-1.5 sm:col-span-1 sm:w-40 sm:justify-center">
         <RestockDialog
           product={product}
           onSuccess={onChanged}
@@ -265,6 +267,16 @@ function ProductRow({
             <Button size="sm" variant="outline" className="h-8 gap-1">
               <PackagePlus className="size-3.5" />
               شارژ
+            </Button>
+          }
+        />
+        <EditProductDialog
+          product={product}
+          onSuccess={onChanged}
+          trigger={
+            <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground hover:text-foreground">
+              <Pencil className="size-3.5" />
+              ویرایش
             </Button>
           }
         />
