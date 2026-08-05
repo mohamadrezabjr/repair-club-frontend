@@ -44,7 +44,8 @@ export function RestockDialog({
   const [open, setOpen] = useState(false)
   const [productId, setProductId] = useState<string>(product ? String(product.id) : "")
   const [quantity, setQuantity] = useState("")
-  const [newPrice, setNewPrice] = useState("")
+  const [newPurchasePrice, setNewPurchasePrice] = useState("")
+  const [newSellingPrice, setNewSellingPrice] = useState("")
   const [supplier, setSupplier] = useState("")
   const [saving, setSaving] = useState(false)
 
@@ -66,12 +67,15 @@ export function RestockDialog({
   function reset() {
     setProductId(product ? String(product.id) : "")
     setQuantity("")
-    setNewPrice("")
+    setNewPurchasePrice("")
+    setNewSellingPrice("")
     setSupplier("")
   }
 
-  const priceNum = Number(toEn(newPrice).replace(/[^\d]/g, ""))
-  const priceDelta = selected && priceNum > 0 ? priceNum - selected.selling_price : 0
+  const purchasePriceNum = Number(toEn(newPurchasePrice).replace(/[^\d]/g, ""))
+  const sellingPriceNum = Number(toEn(newSellingPrice).replace(/[^\d]/g, ""))
+  const sellingPriceDelta = selected && sellingPriceNum > 0 ? sellingPriceNum - selected.selling_price : 0
+  const purchasePriceDelta = selected && purchasePriceNum > 0 ? purchasePriceNum - selected.purchase_price : 0
 
   async function handleSubmit() {
     const pid = product ? product.id : Number(productId)
@@ -89,15 +93,12 @@ export function RestockDialog({
       await createStockEntry({
         product: pid,
         quantity: qty,
-        // اگر قیمت وارد نشده باشد، ارسال نمی‌کنیم تا قیمت قبلی حفظ شود
-        ...(priceNum > 0 ? { unit_cost: priceNum } : {}),
+        ...(purchasePriceNum > 0 ? { unit_purchase_price: purchasePriceNum } : {}),
+        ...(sellingPriceNum > 0 ? { unit_selling_price: sellingPriceNum } : {}),
         supplier: supplier.trim() || null,
       })
-      toast.success(
-        priceNum > 0
-          ? "ورود کالا ثبت شد و قیمت کالا به‌روزرسانی شد"
-          : "ورود کالا ثبت شد (قیمت بدون تغییر)",
-      )
+      const priceChanged = purchasePriceNum > 0 || sellingPriceNum > 0
+      toast.success(priceChanged ? "ورود کالا ثبت شد و قیمت‌ها به‌روزرسانی شد" : "ورود کالا ثبت شد (قیمت بدون تغییر)")
       reset()
       mutateHistory()
       setOpen(false)
@@ -154,49 +155,57 @@ export function RestockDialog({
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>تعداد ورودی <span className="text-destructive">*</span></Label>
               <Input dir="ltr" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="10" inputMode="numeric" />
             </div>
+          </div>
+
+          {/* قیمت‌های جدید */}
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>قیمت جدید (تومان)</Label>
+              <Label>قیمت جدید خرید (تومان)</Label>
               <Input
                 dir="ltr"
-                value={newPrice}
-                onChange={(e) => setNewPrice(e.target.value)}
+                value={newPurchasePrice}
+                onChange={(e) => setNewPurchasePrice(e.target.value)}
+                placeholder={selected ? String(selected.purchase_price) : "بدون تغییر"}
+                inputMode="numeric"
+              />
+              {purchasePriceNum > 0 && selected && (
+                <p className={[
+                  "text-xs",
+                  purchasePriceDelta > 0 ? "text-chart-5" : purchasePriceDelta < 0 ? "text-chart-2" : "text-muted-foreground",
+                ].join(" ")}>
+                  {purchasePriceDelta > 0 ? <TrendingUp className="size-3 inline ml-1" /> : purchasePriceDelta < 0 ? <TrendingDown className="size-3 inline ml-1" /> : null}
+                  {purchasePriceDelta > 0 ? "+" : purchasePriceDelta < 0 ? "−" : ""}{purchasePriceDelta !== 0 ? formatToman(Math.abs(purchasePriceDelta)) : "بدون تغییر"}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label>قیمت جدید فروش (تومان)</Label>
+              <Input
+                dir="ltr"
+                value={newSellingPrice}
+                onChange={(e) => setNewSellingPrice(e.target.value)}
                 placeholder={selected ? String(selected.selling_price) : "بدون تغییر"}
                 inputMode="numeric"
               />
+              {sellingPriceNum > 0 && selected && (
+                <p className={[
+                  "text-xs",
+                  sellingPriceDelta > 0 ? "text-chart-5" : sellingPriceDelta < 0 ? "text-chart-2" : "text-muted-foreground",
+                ].join(" ")}>
+                  {sellingPriceDelta > 0 ? <TrendingUp className="size-3 inline ml-1" /> : sellingPriceDelta < 0 ? <TrendingDown className="size-3 inline ml-1" /> : null}
+                  {sellingPriceDelta > 0 ? "+" : sellingPriceDelta < 0 ? "−" : ""}{sellingPriceDelta !== 0 ? formatToman(Math.abs(sellingPriceDelta)) : "بدون تغییر"}
+                </p>
+              )}
             </div>
           </div>
 
-          {/* راهنما و اثر تغییر قیمت */}
-          {priceNum > 0 && selected ? (
-            <div
-              className={[
-                "flex items-center justify-between rounded-lg px-3 py-2 text-sm",
-                priceDelta > 0
-                  ? "bg-chart-5/10 text-chart-5"
-                  : priceDelta < 0
-                    ? "bg-chart-2/10 text-chart-2"
-                    : "bg-muted/40 text-muted-foreground",
-              ].join(" ")}
-            >
-              <span className="flex items-center gap-1.5">
-                {priceDelta > 0 ? <TrendingUp className="size-3.5" /> : priceDelta < 0 ? <TrendingDown className="size-3.5" /> : null}
-                قیمت کالا به {formatToman(priceNum)} تغییر می‌کند
-              </span>
-              {priceDelta !== 0 && (
-                <span className="font-medium">
-                  {priceDelta > 0 ? "+" : "−"}{formatToman(Math.abs(priceDelta))}
-                </span>
-              )}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              اگر قیمت را خالی بگذارید، قیمت فعلی کالا حفظ می‌شود.
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            اگر قیمت‌ها را خالی بگذارید، قیمت فعلی کالا حفظ می‌شود.
+          </p>
 
           <div className="space-y-1.5">
             <Label>تأمین‌کننده</Label>
@@ -227,7 +236,8 @@ export function RestockDialog({
                       <span className="text-muted-foreground">{formatJalaliDate(h.created_at)}</span>
                       <span className="flex items-center gap-3">
                         <span className="text-muted-foreground">+{toFa(h.quantity)} عدد</span>
-                        <span className="font-bold">{formatToman(h.unit_cost)}</span>
+                        <span className="text-xs text-muted-foreground">خ: {formatToman(h.unit_purchase_price)}</span>
+                        <span className="font-bold">ف: {formatToman(h.unit_selling_price)}</span>
                       </span>
                     </li>
                   ))}

@@ -290,7 +290,8 @@ export interface StockEntry {
   id: number
   product: Product | null
   quantity: number
-  unit_cost: number
+  unit_purchase_price: number
+  unit_selling_price: number
   supplier: string | null
   description: string | null
   total_cost: number

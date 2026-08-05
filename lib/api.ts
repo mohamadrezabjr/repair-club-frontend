@@ -613,8 +613,10 @@ export async function fetchStockEntries(productId?: number): Promise<StockEntry[
 export interface StockEntryPayload {
   product: number
   quantity: number
-  /** قیمت جدید کالا؛ اگر ارسال نشود قیمت فعلی حفظ می‌شود */
-  unit_cost?: number
+  /** قیمت جدید خرید کالا؛ اگر ارسال نشود قیمت فعلی حفظ می‌شود */
+  unit_purchase_price?: number
+  /** قیمت جدید فروش کالا؛ اگر ارسال نشود قیمت فعلی حفظ می‌شود */
+  unit_selling_price?: number
   supplier?: string | null
   description?: string | null
 }
