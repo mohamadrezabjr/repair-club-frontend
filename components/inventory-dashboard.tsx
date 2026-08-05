@@ -176,10 +176,11 @@ export function InventoryDashboard() {
         ) : (
           <Card className="gap-0 overflow-hidden p-0">
             {/* هدر جدول — دسکتاپ */}
-            <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[1fr_auto_auto_auto_auto] sm:gap-4">
+            <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[1fr_auto_auto_auto_auto_auto] sm:gap-4">
               <span>نام کالا</span>
               <span className="w-24 text-center">موجودی</span>
-              <span className="w-28 text-left">قیمت واحد</span>
+              <span className="w-28 text-left">قیمت خرید</span>
+              <span className="w-28 text-left">قیمت فروش</span>
               <span className="w-32 text-left">ارزش موجودی</span>
               <span className="w-40 text-center">عملیات</span>
             </div>
