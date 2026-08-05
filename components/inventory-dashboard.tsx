@@ -226,9 +226,9 @@ function ProductRow({
   isLow: boolean
   onChanged: () => void
 }) {
-  const value = product.stock * product.price
+  const value = product.stock * product.selling_price
   return (
-    <div className="grid grid-cols-2 items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:gap-4">
+    <div className="grid grid-cols-2 items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto_auto_auto_auto_auto] sm:gap-4">
       {/* نام */}
       <div className="col-span-2 min-w-0 sm:col-span-1">
         <p className="truncate font-medium">{product.name}</p>
@@ -248,9 +248,15 @@ function ProductRow({
         )}
       </div>
 
-      {/* قیمت واحد */}
+      {/* قیمت خرید */}
+      <div className="hidden sm:block text-sm sm:w-28 sm:text-left">
+        <span className="text-xs text-muted-foreground block">خرید</span>
+        {formatToman(product.purchase_price)}
+      </div>
+      {/* قیمت فروش */}
       <div className="text-sm text-muted-foreground sm:w-28 sm:text-left">
-        {formatToman(product.price)}
+        <span className="text-xs text-muted-foreground block">فروش</span>
+        {formatToman(product.selling_price)}
       </div>
 
       {/* ارزش موجودی */}

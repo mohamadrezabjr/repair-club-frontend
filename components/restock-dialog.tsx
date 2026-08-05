@@ -71,7 +71,7 @@ export function RestockDialog({
   }
 
   const priceNum = Number(toEn(newPrice).replace(/[^\d]/g, ""))
-  const priceDelta = selected && priceNum > 0 ? priceNum - selected.price : 0
+  const priceDelta = selected && priceNum > 0 ? priceNum - selected.selling_price : 0
 
   async function handleSubmit() {
     const pid = product ? product.id : Number(productId)
@@ -132,7 +132,7 @@ export function RestockDialog({
               </div>
               <div className="text-left">
                 <p className="text-xs text-muted-foreground">قیمت فعلی</p>
-                <p className="text-sm font-bold">{formatToman(product.price)}</p>
+                <p className="text-sm font-bold">{formatToman(product.selling_price)}</p>
               </div>
             </div>
           ) : (
@@ -164,7 +164,7 @@ export function RestockDialog({
                 dir="ltr"
                 value={newPrice}
                 onChange={(e) => setNewPrice(e.target.value)}
-                placeholder={selected ? String(selected.price) : "بدون تغییر"}
+                placeholder={selected ? String(selected.selling_price) : "بدون تغییر"}
                 inputMode="numeric"
               />
             </div>

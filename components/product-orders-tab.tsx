@@ -101,7 +101,7 @@ export function ProductOrdersTab({
                 <span className="text-sm font-semibold ml-1">
                   {formatToman(
                     Number(po.total_price) ||
-                      (po.product ? Number(po.product.price) * po.quantity : 0),
+                      (po.product ? Number(po.product.selling_price) * po.quantity : 0),
                   )}
                 </span>
                 <Button
@@ -243,7 +243,7 @@ function ProductSearchCombobox({
                 <span className="text-xs text-muted-foreground">
                   {[
                     p.product_type?.name,
-                    formatToman(p.price),
+                    formatToman(p.selling_price),
                     p.stock != null ? `موجودی: ${toFa(p.stock)}` : null,
                   ]
                     .filter(Boolean)
@@ -462,7 +462,8 @@ interface AddProductOrderDialogProps {
 
 const EMPTY_NEW_PRODUCT_FORM = {
   productName: "",
-  productPrice: "",
+  productSellingPrice: "",
+  productPurchasePrice: "",
   productStock: "",
   productDesc: "",
 }
@@ -596,8 +597,8 @@ function AddProductOrderDialog({
         toast.error("لطفاً نام کالا را وارد کنید")
         return
       }
-      if (!newProductForm.productPrice.trim()) {
-        toast.error("لطفاً قیمت کالا را وارد کنید")
+      if (!newProductForm.productSellingPrice.trim()) {
+        toast.error("لطفاً قیمت فروش کالا را وارد کنید")
         return
       }
 
@@ -625,7 +626,8 @@ function AddProductOrderDialog({
         id: null,
         product_type: productTypePayload,
         name,
-        price: Number(newProductForm.productPrice),
+        selling_price: Number(newProductForm.productSellingPrice),
+        purchase_price: Number(newProductForm.productPurchasePrice) || 0,
         stock: newProductForm.productStock ? Number(newProductForm.productStock) : undefined,
         description: newProductForm.productDesc.trim() || null,
       }
@@ -716,15 +718,29 @@ function AddProductOrderDialog({
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>
-                    قیمت (تومان) <span className="text-destructive">*</span>
+                    قیمت فروش (تومان) <span className="text-destructive">*</span>
                   </Label>
                   <Input
                     inputMode="numeric"
-                    value={newProductForm.productPrice}
+                    value={newProductForm.productSellingPrice}
                     onChange={(e) =>
-                      setNp("productPrice", e.target.value.replace(/\D/g, ""))
+                      setNp("productSellingPrice", e.target.value.replace(/\D/g, ""))
                     }
                     placeholder="۱۲۰۰۰۰"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>
+                    قیمت خرید (تومان){" "}
+                    <span className="text-xs text-muted-foreground">(اختیاری)</span>
+                  </Label>
+                  <Input
+                    inputMode="numeric"
+                    value={newProductForm.productPurchasePrice}
+                    onChange={(e) =>
+                      setNp("productPurchasePrice", e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="۸۰۰۰۰"
                   />
                 </div>
                 <div className="space-y-1.5">

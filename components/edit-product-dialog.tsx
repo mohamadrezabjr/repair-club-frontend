@@ -37,7 +37,8 @@ export function EditProductDialog({
 }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(product.name)
-  const [price, setPrice] = useState(String(product.price))
+  const [price, setPrice] = useState(String(product.selling_price))
+  const [purchasePrice, setBuyingPrice] = useState(String(product.purchase_price ?? 0))
   const [stock, setStock] = useState(String(product.stock))
   const [typeId, setTypeId] = useState<string>(product.product_type ? String(product.product_type.id) : "")
   const [newType, setNewType] = useState("")
@@ -54,7 +55,8 @@ export function EditProductDialog({
   useEffect(() => {
     if (open) {
       setName(product.name)
-      setPrice(String(product.price))
+      setPrice(String(product.selling_price))
+      setBuyingPrice(String(product.purchase_price ?? 0))
       setStock(String(product.stock))
       setTypeId(product.product_type ? String(product.product_type.id) : "")
       setNewType("")
@@ -63,14 +65,15 @@ export function EditProductDialog({
   }, [open, product])
 
   async function handleSubmit() {
-    const priceNum = Number(toEn(price).replace(/[^\d]/g, ""))
+    const sellingPriceNum = Number(toEn(price).replace(/[^\d]/g, ""))
+    const purchasePriceNum = Number(toEn(purchasePrice).replace(/[^\d]/g, ""))
     const stockNum = Number(toEn(stock).replace(/[^\d]/g, ""))
     if (!name.trim()) {
       toast.error("نام کالا را وارد کنید")
       return
     }
-    if (!priceNum || priceNum <= 0) {
-      toast.error("قیمت معتبر وارد کنید")
+    if (!sellingPriceNum || sellingPriceNum <= 0) {
+      toast.error("قیمت فروش معتبر وارد کنید")
       return
     }
     setSaving(true)
@@ -82,7 +85,8 @@ export function EditProductDialog({
           : null
       await updateProduct(product.id, {
         name: name.trim(),
-        price: priceNum,
+        selling_price: sellingPriceNum,
+        purchase_price: purchasePriceNum || 0,
         stock: stockNum,
         description: description.trim() || null,
         product_type: productType,
@@ -119,6 +123,10 @@ export function EditProductDialog({
               <Input dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="180000" inputMode="numeric" />
             </div>
             <div className="space-y-1.5">
+              <Label>قیمت خرید (تومان)</Label>
+              <Input dir="ltr" value={purchasePrice} onChange={(e) => setBuyingPrice(e.target.value)} placeholder="120000" inputMode="numeric" />
+            </div>
+            <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>موجودی (تعداد)</Label>
               <Input dir="ltr" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="0" inputMode="numeric" />
             </div>

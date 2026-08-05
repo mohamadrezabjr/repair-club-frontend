@@ -181,7 +181,7 @@ export function VisitDetailSheet({
     (sum, p) =>
       sum +
       (Number(p.total_price) ||
-        (p.product ? Number(p.product.price) * Number(p.quantity) : 0) ||
+        (p.product ? Number(p.product.selling_price) * Number(p.quantity) : 0) ||
         0),
     0,
   )

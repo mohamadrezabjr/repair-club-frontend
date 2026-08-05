@@ -90,7 +90,8 @@ export interface Product {
   id: number
   name: string
   description: string | null
-  price: number
+  selling_price: number
+  purchase_price: number
   product_type: ProductType | null
   stock: number
   created_at: string
@@ -300,7 +301,8 @@ export interface LowStockItem {
   id: number
   name: string
   stock: number
-  price: number
+  selling_price: number
+  purchase_price: number
 }
 
 export interface InventoryReport {

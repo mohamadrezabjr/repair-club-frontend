@@ -30,6 +30,7 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
   const [price, setPrice] = useState("")
+  const [purchasePrice, setBuyingPrice] = useState("")
   const [stock, setStock] = useState("")
   const [typeId, setTypeId] = useState<string>("")
   const [newType, setNewType] = useState("")
@@ -45,6 +46,7 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
   function reset() {
     setName("")
     setPrice("")
+    setBuyingPrice("")
     setStock("")
     setTypeId("")
     setNewType("")
@@ -52,13 +54,14 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
   }
 
   async function handleSubmit() {
-    const priceNum = Number(toEn(price).replace(/[^\d]/g, ""))
+    const sellingPriceNum = Number(toEn(price).replace(/[^\d]/g, ""))
+    const purchasePriceNum = Number(toEn(purchasePrice).replace(/[^\d]/g, ""))
     const stockNum = Number(toEn(stock).replace(/[^\d]/g, ""))
     if (!name.trim()) {
       toast.error("نام کالا را وارد کنید")
       return
     }
-    if (!priceNum || priceNum <= 0) {
+    if (!sellingPriceNum || sellingPriceNum <= 0) {
       toast.error("قیمت فروش معتبر وارد کنید")
       return
     }
@@ -71,7 +74,8 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
           : null
       await createProduct({
         name: name.trim(),
-        price: priceNum,
+        selling_price: sellingPriceNum,
+        purchase_price: purchasePriceNum || 0,
         stock: stockNum || 0,
         description: description.trim() || null,
         product_type: productType,
@@ -110,6 +114,10 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
               <Input dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="180000" inputMode="numeric" />
             </div>
             <div className="space-y-1.5">
+              <Label>قیمت خرید (تومان)</Label>
+              <Input dir="ltr" value={purchasePrice} onChange={(e) => setBuyingPrice(e.target.value)} placeholder="120000" inputMode="numeric" />
+            </div>
+            <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>موجودی اولیه</Label>
               <Input dir="ltr" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="0" inputMode="numeric" />
             </div>

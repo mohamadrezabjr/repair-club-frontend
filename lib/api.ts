@@ -334,7 +334,8 @@ export type ProductPayload =
       id: null
       product_type: ProductTypePayload
       name: string
-      price: number
+      selling_price: number
+      purchase_price: number
       stock?: number
       description?: string | null
     }
@@ -626,7 +627,8 @@ export async function createStockEntry(body: StockEntryPayload): Promise<StockEn
 
 export interface CreateProductPayload {
   name: string
-  price: number
+  selling_price: number
+  purchase_price: number
   stock: number
   description?: string | null
   product_type?: { id: number } | { id: null; name: string } | null
@@ -640,7 +642,8 @@ export async function createProduct(body: CreateProductPayload): Promise<Product
 
 export interface UpdateProductPayload {
   name?: string
-  price?: number
+  selling_price?: number
+  purchase_price?: number
   stock?: number
   description?: string | null
   product_type?: { id: number } | { id: null; name: string } | null
