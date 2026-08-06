@@ -38,7 +38,7 @@ import { PLATE_LETTERS, type ApiCar, type ApiCarModel, type ApiUser } from "@/li
 import { toFa, VISIT_STATUS_LABEL, TRANSMISSION_TYPE_LABEL } from "@/lib/format"
 import { LicensePlate } from "@/components/license-plate"
 import {
-  fetchCars,
+  searchCars,
   fetchModels,
   createVisitWithCar,
   checkIsInGarage,
@@ -102,11 +102,12 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
   const streamRef = useRef<MediaStream | null>(null)
   const [ocrError, setOcrError] = useState("")
 
-  // ── جستجوی پلاک در لیست خودروها ──
-  const [allCars, setAllCars] = useState<ApiCar[]>([])
+  // ── جستجوی پلاک از بک‌اند ──
+  const [searchedCars, setSearchedCars] = useState<ApiCar[]>([])
   const [carsLoading, setCarsLoading] = useState(false)
   const [plateDropOpen, setPlateDropOpen] = useState(false)
   const [selectedCar, setSelectedCar] = useState<ApiCar | null>(null)
+  const plateSearchRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // ── مدل خودرو ──
   const [allModels, setAllModels] = useState<ApiCarModel[]>([])
@@ -160,15 +161,42 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
   const [visitServiceOrders, setVisitServiceOrders] = useState<ServiceOrder[]>([])
   const [visitProductOrders, setVisitProductOrders] = useState<ProductOrder[]>([])
 
-  // ── بارگذاری خودروها هنگام باز شدن ──
+  // ── جستجوی پلاک با debounce از بک‌اند ──
   useEffect(() => {
-    if (!open) return
-    setCarsLoading(true)
-    fetchCars()
-      .then(setAllCars)
-      .catch(() => {})
-      .finally(() => setCarsLoading(false))
-  }, [open])
+    if (plateSearchRef.current) clearTimeout(plateSearchRef.current)
+
+    const hasInput =
+      form.twoDigits.trim() ||
+      form.letter !== "ب" ||
+      form.threeDigits.trim() ||
+      form.region.trim()
+
+    if (!hasInput) {
+      setSearchedCars([])
+      setPlateDropOpen(false)
+      return
+    }
+
+    plateSearchRef.current = setTimeout(() => {
+      setCarsLoading(true)
+      searchCars({
+        plate_first: form.twoDigits.trim() || undefined,
+        plate_letter: form.letter !== "ب" ? form.letter : undefined,
+        plate_second: form.threeDigits.trim() || undefined,
+        plate_region: form.region.trim() || undefined,
+      })
+        .then((cars) => {
+          setSearchedCars(cars)
+          if (cars.length > 0) setPlateDropOpen(true)
+        })
+        .catch(() => {})
+        .finally(() => setCarsLoading(false))
+    }, 400)
+
+    return () => {
+      if (plateSearchRef.current) clearTimeout(plateSearchRef.current)
+    }
+  }, [form.twoDigits, form.letter, form.threeDigits, form.region])
 
   // ── بارگذاری مدل‌ها هنگام رفتن به مرحله دوم ──
   useEffect(() => {
@@ -182,26 +210,11 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
 
   // ─────────────────── فیلتر پلاک ───────────────────
 
-  // هر فیلد پلاک را جداگانه مقایسه می‌کنیم تا قاطی نشوند
   const hasAnyPlateInput =
     form.twoDigits.trim().length > 0 ||
     form.letter !== "ب" ||
     form.threeDigits.trim().length > 0 ||
     form.region.trim().length > 0
-
-  const filteredCars = !hasAnyPlateInput
-    ? []
-    : allCars.filter((c) => {
-        if (form.twoDigits.trim() && !String(c.plate_first).startsWith(form.twoDigits.trim()))
-          return false
-        if (form.letter !== "ب" && c.plate_letter !== form.letter)
-          return false
-        if (form.threeDigits.trim() && !String(c.plate_second).startsWith(form.threeDigits.trim()))
-          return false
-        if (form.region.trim() && !String(c.plate_region).startsWith(form.region.trim()))
-          return false
-        return true
-      })
 
   // ─────────────────── فیلتر مدل ───────────────────
 
@@ -658,8 +671,8 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                     <span className="text-sm text-muted-foreground">
                       {carsLoading
                         ? "در حال جستجو..."
-                        : filteredCars.length > 0
-                        ? `${filteredCars.length} خودرو یافت شد`
+                        : searchedCars.length > 0
+                        ? `${searchedCars.length} خودرو یافت شد`
                         : "خودروی مطابق پیدا نشد"}
                     </span>
                     <button
@@ -673,9 +686,9 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                     <div className="flex items-center justify-center py-6">
                       <Loader2 className="size-5 animate-spin text-muted-foreground" />
                     </div>
-                  ) : filteredCars.length > 0 ? (
+                  ) : searchedCars.length > 0 ? (
                     <ul className="max-h-52 divide-y divide-border overflow-y-auto">
-                      {filteredCars.map((car) => (
+                      {searchedCars.map((car) => (
                         <li key={car.id}>
                           <button
                             onClick={() => handleSelectCar(car)}

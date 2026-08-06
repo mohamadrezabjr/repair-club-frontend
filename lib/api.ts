@@ -44,6 +44,25 @@ export async function fetchCars(): Promise<ApiCar[]> {
   }
 }
 
+export interface SearchCarsParams {
+  plate_first?: string
+  plate_letter?: string
+  plate_second?: string
+  plate_region?: string
+}
+
+export async function searchCars(params: SearchCarsParams): Promise<ApiCar[]> {
+  try {
+    const query = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== "")
+    )
+    const { data } = await http.get<ApiCar[]>("garage/cars/search/", { params: query })
+    return data
+  } catch {
+    return []
+  }
+}
+
 export async function fetchModels(): Promise<ApiCarModel[]> {
   try {
     const { data } = await http.get<ApiCarModel[]>("garage/models/")
