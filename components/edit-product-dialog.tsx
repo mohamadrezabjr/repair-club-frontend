@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import useSWR from "swr"
 import { Loader2, Save } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -15,14 +14,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { fetchProductTypes, updateProduct } from "@/lib/api"
+import { ProductTypeCombobox } from "@/components/product-type-combobox"
+import { updateProduct } from "@/lib/api"
 import { toEn } from "@/lib/format"
 import type { Product, ProductType } from "@/lib/types"
 
@@ -38,29 +31,25 @@ export function EditProductDialog({
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(product.name)
   const [price, setPrice] = useState(String(product.selling_price))
-  const [purchasePrice, setBuyingPrice] = useState(String(product.purchase_price ?? 0))
+  const [purchasePrice, setPurchasePrice] = useState(String(product.purchase_price ?? 0))
   const [stock, setStock] = useState(String(product.stock))
-  const [typeId, setTypeId] = useState<string>(product.product_type ? String(product.product_type.id) : "")
-  const [newType, setNewType] = useState("")
   const [description, setDescription] = useState(product.description ?? "")
   const [saving, setSaving] = useState(false)
 
-  const { data: types = [] } = useSWR<ProductType[]>(
-    open ? "inventory-product-types" : null,
-    fetchProductTypes,
-    { revalidateOnFocus: false },
-  )
+  // نوع کالا
+  const [selectedType, setSelectedType] = useState<ProductType | null>(product.product_type ?? null)
+  const [newTypeName, setNewTypeName] = useState("")
 
-  // هر بار دیالوگ باز می‌شود، فرم با مقادیر فعلی کالا هم‌گام می‌شود
+  // sync هنگام باز شدن دیالوگ
   useEffect(() => {
     if (open) {
       setName(product.name)
       setPrice(String(product.selling_price))
-      setBuyingPrice(String(product.purchase_price ?? 0))
+      setPurchasePrice(String(product.purchase_price ?? 0))
       setStock(String(product.stock))
-      setTypeId(product.product_type ? String(product.product_type.id) : "")
-      setNewType("")
       setDescription(product.description ?? "")
+      setSelectedType(product.product_type ?? null)
+      setNewTypeName("")
     }
   }, [open, product])
 
@@ -78,10 +67,10 @@ export function EditProductDialog({
     }
     setSaving(true)
     try {
-      const productType = newType.trim()
-        ? { id: null as null, name: newType.trim() }
-        : typeId
-          ? { id: Number(typeId) }
+      const productType = selectedType
+        ? { id: selectedType.id }
+        : newTypeName.trim()
+          ? { id: null as null, name: newTypeName.trim() }
           : null
       await updateProduct(product.id, {
         name: name.trim(),
@@ -124,7 +113,7 @@ export function EditProductDialog({
             </div>
             <div className="space-y-1.5">
               <Label>قیمت خرید (تومان)</Label>
-              <Input dir="ltr" value={purchasePrice} onChange={(e) => setBuyingPrice(e.target.value)} placeholder="120000" inputMode="numeric" />
+              <Input dir="ltr" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} placeholder="120000" inputMode="numeric" />
             </div>
             <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>موجودی (تعداد)</Label>
@@ -134,23 +123,12 @@ export function EditProductDialog({
 
           <div className="space-y-1.5">
             <Label>نوع کالا</Label>
-            <Select value={typeId} onValueChange={(v) => { setTypeId(v ?? ""); setNewType("") }}>
-              <SelectTrigger className="w-full">
-                <SelectValue>
-                  {typeId ? types.find((t) => String(t.id) === typeId)?.name ?? product.product_type?.name ?? "بدون نوع" : "بدون نوع"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {types.map((t) => (
-                  <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              value={newType}
-              onChange={(e) => { setNewType(e.target.value); if (e.target.value) setTypeId("") }}
-              placeholder="یا افزودن نوع جدید…"
-              className="h-9"
+            <ProductTypeCombobox
+              key={open ? "open" : "closed"}
+              initialType={product.product_type ?? null}
+              onSelectExisting={(t) => { setSelectedType(t); setNewTypeName("") }}
+              onNewTypeName={(n) => { setNewTypeName(n); setSelectedType(null) }}
+              onClear={() => { setSelectedType(null); setNewTypeName("") }}
             />
           </div>
 

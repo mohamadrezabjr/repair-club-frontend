@@ -329,6 +329,17 @@ export async function fetchProductTypes(): Promise<ProductType[]> {
   }
 }
 
+export async function searchProductTypes(name: string): Promise<ProductType[]> {
+  try {
+    const { data } = await http.get<ProductType[]>("inventory/product_types/", {
+      params: name.trim() ? { name: name.trim() } : undefined,
+    })
+    return data
+  } catch {
+    return []
+  }
+}
+
 /** دریافت لیست محصولات */
 export async function fetchProducts(): Promise<Product[]> {
   try {

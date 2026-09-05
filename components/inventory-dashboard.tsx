@@ -252,7 +252,7 @@ function ProductRow({
       {/* قیمت خرید */}
       <div className="hidden sm:block text-sm sm:w-28 sm:text-left">
         <span className="text-xs text-muted-foreground block">خرید</span>
-        {formatToman(product.purchase_price)}
+        {product.purchase_price == null ? "ثبت نشده" : formatToman(product.purchase_price)}
       </div>
       {/* قیمت فروش */}
       <div className="text-sm text-muted-foreground sm:w-28 sm:text-left">

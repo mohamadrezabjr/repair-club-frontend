@@ -1562,9 +1562,9 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                         return
                       }
 
-                      // ماشین در گاراژ نیست — exact match روی لیست لوکال بزنیم
+                      // ماشین در گاراژ نیست — exact match روی نتایج جستجو
                       if (!selectedCar) {
-                        const matched = allCars.find(
+                        const matched = searchedCars.find(
                           (c) =>
                             String(c.plate_first)  === form.twoDigits.trim() &&
                             c.plate_letter         === form.letter &&
@@ -1577,7 +1577,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                     } catch {
                       // اگه ایندپوینت خطا داد، بدون بررسی به مرحله بعد برو
                       if (!selectedCar) {
-                        const matched = allCars.find(
+                        const matched = searchedCars.find(
                           (c) =>
                             String(c.plate_first)  === form.twoDigits.trim() &&
                             c.plate_letter         === form.letter &&
