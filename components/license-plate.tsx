@@ -1,6 +1,6 @@
 import type { Plate } from "@/lib/types"
 import { PLATE_LETTERS } from "@/lib/types"
-import { toFa } from "@/lib/format"
+import { toFa, onlyDigits } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const sizeMap = {
@@ -16,23 +16,30 @@ function PlateInput({
   maxLength,
   placeholder,
   className,
+  autoFocus,
+  label,
 }: {
   value: string
   onChange: (v: string) => void
   maxLength?: number
   placeholder?: string
   className?: string
+  autoFocus?: boolean
+  label?: string
 }) {
   return (
     <input
       dir="ltr"
       inputMode="numeric"
+      autoFocus={autoFocus}
+      onFocus={(e) => e.currentTarget.select()}
+      aria-label={label}
       maxLength={maxLength}
       value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
+      onChange={(e) => onChange(onlyDigits(e.target.value))}
       placeholder={placeholder}
       className={cn(
-        "bg-transparent text-center font-mono tabular-nums outline-none placeholder:text-black/30",
+        "bg-transparent text-center font-mono tabular-nums outline-none placeholder:text-current placeholder:opacity-40",
         className,
       )}
     />
@@ -44,19 +51,23 @@ function PlateSelect({
   onChange,
   className,
   allowEmpty = false,
+  autoFocus,
 }: {
   value: string
   onChange: (v: string) => void
   className?: string
   allowEmpty?: boolean
+  autoFocus?: boolean
 }) {
   return (
     <select
       dir="rtl"
+      autoFocus={autoFocus}
+      aria-label="حرف پلاک"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={cn(
-        "bg-transparent font-sans text-center outline-none cursor-pointer appearance-none",
+        "bg-transparent font-sans text-center outline-none cursor-pointer appearance-none [&>option]:bg-white [&>option]:text-black",
         className,
       )}
     >
@@ -68,6 +79,21 @@ function PlateSelect({
   )
 }
 
+/**
+ * رنگ پلاک از روی حرف (مطابق پلاک‌های واقعی ایران):
+ * شخصی سفید، تاکسی/عمومی/کشاورزی زرد، دولتی قرمز، انتظامی سبز، ارتش خاکی،
+ * وزارت دفاع/ستاد آبی روشن، سیاسی/کنسولی آبی.
+ */
+function plateScheme(letter: string): { bg: string; fg: string; border: string } {
+  if (["ت", "ع", "ک"].includes(letter)) return { bg: "#f4d000", fg: "#111", border: "rgba(0,0,0,.55)" }
+  if (letter === "الف") return { bg: "#c8102e", fg: "#fff", border: "rgba(0,0,0,.45)" }
+  if (["پ", "ث"].includes(letter)) return { bg: "#0f5132", fg: "#fff", border: "rgba(0,0,0,.45)" }
+  if (letter === "ش") return { bg: "#c8b48a", fg: "#111", border: "rgba(0,0,0,.45)" }
+  if (["ز", "ف"].includes(letter)) return { bg: "#5aa0d8", fg: "#fff", border: "rgba(0,0,0,.45)" }
+  if (["D", "S"].includes(letter)) return { bg: "#1f4e9e", fg: "#fff", border: "rgba(0,0,0,.45)" }
+  return { bg: "#f7f7f3", fg: "#111", border: "rgba(0,0,0,.6)" }
+}
+
 export function LicensePlate({
   plate,
   size = "md",
@@ -75,6 +101,8 @@ export function LicensePlate({
   editable = false,
   onPlateChange,
   allowEmptyLetter = false,
+  highlight,
+  autoFocusField,
 }: {
   plate: Plate
   size?: keyof typeof sizeMap
@@ -82,8 +110,16 @@ export function LicensePlate({
   editable?: boolean
   onPlateChange?: (plate: Plate) => void
   allowEmptyLetter?: boolean
+  /** بخش‌هایی که با اطمینان کم خوانده شده‌اند (زرد نمایش داده می‌شوند) */
+  highlight?: Partial<Record<keyof Plate, boolean>>
+  /** در حالت ویرایش، این بخش خودکار فوکوس می‌گیرد */
+  autoFocusField?: keyof Plate
 }) {
   const s = sizeMap[size]
+  const scheme = plateScheme(plate.letter)
+  // بخش نامطمئن: زمینه‌ی زرد با متن تیره تا روی هر رنگ پلاکی دیده شود
+  const hl = (k: keyof Plate) =>
+    highlight?.[k] ? "rounded-md bg-amber-300 text-black ring-2 ring-amber-500 ring-offset-1" : ""
 
   const set = (key: keyof Plate, value: string) => {
     if (onPlateChange) {
@@ -95,10 +131,12 @@ export function LicensePlate({
     <div
       dir="ltr"
       className={cn(
-        "inline-flex items-stretch overflow-hidden rounded-md border-2 border-foreground/70 bg-[#f4d000] font-bold text-black shadow-sm",
+        "inline-flex items-stretch overflow-hidden rounded-md border-2 font-bold shadow-sm",
         s.wrap,
         className,
       )}
+      style={{ backgroundColor: scheme.bg, color: scheme.fg, borderColor: scheme.border }}
+      aria-label={`پلاک ${plate.twoDigits} ${plate.letter} ${plate.threeDigits} ایران ${plate.region}`}
     >
       {/* بخش آبی پرچم ایران */}
       <div
@@ -115,25 +153,25 @@ export function LicensePlate({
       <div className={cn("flex items-center font-mono tabular-nums", s.gap)}>
         {editable ? (
           <>
-            <PlateInput value={plate.twoDigits} onChange={(v) => set("twoDigits", v)} maxLength={2} placeholder="۱۲" className={s.input} />
-            <PlateSelect value={plate.letter} onChange={(v) => set("letter", v)} className={s.select} allowEmpty={allowEmptyLetter} />
-            <PlateInput value={plate.threeDigits} onChange={(v) => set("threeDigits", v)} maxLength={3} placeholder="۳۴۵" className={s.input} />
+            <PlateInput value={plate.twoDigits} onChange={(v) => set("twoDigits", v)} maxLength={2} placeholder="۱۲" className={cn(s.input, hl("twoDigits"))} autoFocus={autoFocusField === "twoDigits"} label="دو رقم اول پلاک" />
+            <PlateSelect value={plate.letter} onChange={(v) => set("letter", v)} className={cn(s.select, hl("letter"))} allowEmpty={allowEmptyLetter} autoFocus={autoFocusField === "letter"} />
+            <PlateInput value={plate.threeDigits} onChange={(v) => set("threeDigits", v)} maxLength={3} placeholder="۳۴۵" className={cn(s.input, hl("threeDigits"))} autoFocus={autoFocusField === "threeDigits"} label="سه رقم پلاک" />
           </>
         ) : (
           <>
-            <span>{toFa(plate.twoDigits)}</span>
-            <span className="font-sans">{plate.letter}</span>
-            <span>{toFa(plate.threeDigits)}</span>
+            <span className={cn("px-0.5", hl("twoDigits"))}>{toFa(plate.twoDigits) || "—"}</span>
+            <span className={cn("px-0.5 font-sans", hl("letter"))}>{plate.letter || "؟"}</span>
+            <span className={cn("px-0.5", hl("threeDigits"))}>{toFa(plate.threeDigits) || "—"}</span>
           </>
         )}
       </div>
       {/* کد شهر */}
-      <div className={cn("flex flex-col items-center justify-center border-r-2 border-black/30 font-mono", s.gap)}>
+      <div className={cn("flex flex-col items-center justify-center border-r-2 font-mono", s.gap)} style={{ borderColor: scheme.border }}>
         <span className="leading-none text-[0.5em] font-sans font-normal">ایران</span>
         {editable ? (
-          <PlateInput value={plate.region} onChange={(v) => set("region", v)} maxLength={2} placeholder="۱۱" className={s.input} />
+          <PlateInput value={plate.region} onChange={(v) => set("region", v)} maxLength={2} placeholder="۱۱" className={cn(s.input, hl("region"))} autoFocus={autoFocusField === "region"} label="کد شهر" />
         ) : (
-          <span className="leading-none">{toFa(plate.region)}</span>
+          <span className={cn("leading-none px-0.5", hl("region"))}>{toFa(plate.region) || "—"}</span>
         )}
       </div>
     </div>

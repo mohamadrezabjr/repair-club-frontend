@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { cva, type VariantProps } from 'class-variance-authority'
 
@@ -47,15 +48,41 @@ function Button({
   render,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
-  // `asChild` is a Radix UI pattern not supported by @base-ui/react — drop it silently
-  const { asChild: _asChild, ...rest } = props as typeof props & { asChild?: boolean }
+  const { asChild, children, ...rest } = props as typeof props & { asChild?: boolean }
+
+  // سازگاری با الگوی Radix: <Button asChild><Link href="..." /></Button>
+  // در base-ui معادلش render={<Link/>} است؛ وگرنه <a> داخل <button> رندر می‌شود
+  // که در فایرفاکس اصلاً کلیک نمی‌شود.
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<{ children?: React.ReactNode; className?: string }>
+    return (
+      <ButtonPrimitive
+        data-slot="button"
+        className={cn(buttonVariants({ variant, size, className }))}
+        nativeButton={false}
+        // propsهای دکمه (کلاس، رویدادها، aria) روی خودِ لینک ادغام می‌شوند و
+        // محتوای لینک (آیکون/متن) دست‌نخورده می‌ماند.
+        render={(props) =>
+          React.cloneElement(
+            child,
+            { ...props, className: cn(props.className as string, child.props.className) },
+            child.props.children,
+          )
+        }
+        {...rest}
+      />
+    )
+  }
+
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       render={render}
       {...rest}
-    />
+    >
+      {children}
+    </ButtonPrimitive>
   )
 }
 

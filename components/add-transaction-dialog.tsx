@@ -28,7 +28,7 @@ import {
   createTransactionCategory,
   fetchTransactionCategories,
 } from "@/lib/api"
-import { PAYMENT_METHOD_LABEL } from "@/lib/format"
+import { PAYMENT_METHOD_LABEL, localIsoDate } from "@/lib/format"
 import { toEn } from "@/lib/format"
 import type { PaymentMethod, TransactionCategory, TransactionKind } from "@/lib/types"
 
@@ -48,7 +48,7 @@ export function AddTransactionDialog({
   const [categoryId, setCategoryId] = useState<string>("")
   const [newCategory, setNewCategory] = useState("")
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
-  const [occurredAt, setOccurredAt] = useState<string>(new Date().toISOString().split("T")[0])
+  const [occurredAt, setOccurredAt] = useState<string>(localIsoDate())
   const [description, setDescription] = useState("")
   const [saving, setSaving] = useState(false)
 
@@ -58,19 +58,22 @@ export function AddTransactionDialog({
     { revalidateOnFocus: false },
   )
 
+  const [addingCategory, setAddingCategory] = useState(false)
+
   function reset() {
     setTitle("")
     setAmount("")
     setCategoryId("")
     setNewCategory("")
     setPaymentMethod("cash")
-    setOccurredAt(new Date().toISOString().split("T")[0])
+    setOccurredAt(localIsoDate())
     setDescription("")
   }
 
   async function handleAddCategory() {
     const name = newCategory.trim()
-    if (!name) return
+    if (!name || addingCategory) return
+    setAddingCategory(true)
     try {
       const cat = await createTransactionCategory({ name, kind })
       await mutateCats()
@@ -79,6 +82,8 @@ export function AddTransactionDialog({
       toast.success("دسته اضافه شد")
     } catch {
       toast.error("خطا در افزودن دسته")
+    } finally {
+      setAddingCategory(false)
     }
   }
 
@@ -223,7 +228,7 @@ export function AddTransactionDialog({
                 onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddCategory())}
                 className="h-9"
               />
-              <Button type="button" variant="outline" size="sm" onClick={handleAddCategory} className="shrink-0 gap-1">
+              <Button type="button" variant="outline" size="sm" onClick={handleAddCategory} disabled={addingCategory} className="shrink-0 gap-1">
                 <Plus className="size-3.5" />
                 افزودن
               </Button>

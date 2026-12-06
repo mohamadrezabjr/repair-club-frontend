@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/dialog"
 import { ProductTypeCombobox } from "@/components/product-type-combobox"
 import { createProduct } from "@/lib/api"
-import { toEn } from "@/lib/format"
+import { toEn, onlyDigits } from "@/lib/format"
+import { getApiErrorMessage } from "@/lib/errors"
 import type { ProductType } from "@/lib/types"
 
 export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
@@ -25,7 +26,10 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
   const [price, setPrice] = useState("")
   const [purchasePrice, setPurchasePrice] = useState("")
   const [stock, setStock] = useState("")
+  const [reorderLevel, setReorderLevel] = useState("")
   const [description, setDescription] = useState("")
+  const [code, setCode] = useState("")
+  const [location, setLocation] = useState("")
   const [saving, setSaving] = useState(false)
 
   // نوع کالا — یا موجود (با id) یا جدید (فقط name)
@@ -37,7 +41,10 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
     setPrice("")
     setPurchasePrice("")
     setStock("")
+    setReorderLevel("")
     setDescription("")
+    setCode("")
+    setLocation("")
     setSelectedType(null)
     setNewTypeName("")
   }
@@ -64,17 +71,21 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
       await createProduct({
         name: name.trim(),
         selling_price: sellingPriceNum,
-        purchase_price: purchasePriceNum || 0,
+        // قیمت خرید خالی = نامشخص (null)، نه صفر؛ تا هنگام ورود کالا پرسیده شود
+        purchase_price: purchasePriceNum > 0 ? purchasePriceNum : null,
         stock: stockNum || 0,
+        reorder_level: reorderLevel === "" ? null : Number(reorderLevel),
         description: description.trim() || null,
         product_type: productType,
+        code: code.trim(),
+        location: location.trim(),
       })
       toast.success("کالا اضافه شد")
       reset()
       setOpen(false)
       onSuccess?.()
-    } catch {
-      toast.error("خطا در افزودن کالا")
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در افزودن کالا"))
     } finally {
       setSaving(false)
     }
@@ -99,6 +110,14 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
+              <Label>کد کالا <span className="text-xs text-muted-foreground">(پارت‌نامبر)</span></Label>
+              <Input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="اختیاری" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>محل نگهداری</Label>
+              <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="مثلاً قفسه ۳" />
+            </div>
+            <div className="space-y-1.5">
               <Label>قیمت فروش (تومان) <span className="text-destructive">*</span></Label>
               <Input dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="180000" inputMode="numeric" />
             </div>
@@ -108,7 +127,11 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
             </div>
             <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>موجودی اولیه</Label>
-              <Input dir="ltr" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="0" inputMode="numeric" />
+              <Input dir="ltr" value={stock} onChange={(e) => setStock(onlyDigits(e.target.value))} placeholder="0" inputMode="numeric" />
+            </div>
+            <div className="space-y-1.5 col-span-2 sm:col-span-1">
+              <Label>حد سفارش <span className="text-xs text-muted-foreground">(هشدار کم‌موجودی)</span></Label>
+              <Input dir="ltr" value={reorderLevel} onChange={(e) => setReorderLevel(onlyDigits(e.target.value))} placeholder="پیش‌فرض" inputMode="numeric" />
             </div>
           </div>
 

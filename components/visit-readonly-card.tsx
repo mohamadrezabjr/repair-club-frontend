@@ -126,7 +126,7 @@ export function VisitReadonlyCard({ visit }: { visit: Visit }) {
           <ul className="space-y-1.5">
             {product_orders.map((po) => (
               <li key={po.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
-                <span className="font-medium">{po.product?.name ?? "کالا"}</span>
+                <span className="font-medium">{po.product?.name ?? po.title ?? "کالا"}</span>
                 <span className="text-muted-foreground">
                   {toFa(po.quantity)} عدد × {formatToman(po.total_price / po.quantity)}
                 </span>

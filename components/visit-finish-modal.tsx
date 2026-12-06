@@ -27,6 +27,7 @@ import {
   deleteServiceOrder,
   updateVisit,
 } from "@/lib/api"
+import { getApiErrorMessage } from "@/lib/errors"
 import { toast } from "sonner"
 import type { ProductOrder, ServiceOrder, Visit, VisitStatus } from "@/lib/types"
 
@@ -67,6 +68,8 @@ interface VisitFinishModalProps {
   serviceOrders: ServiceOrder[]
   productOrders: ProductOrder[]
   onFinished: (updatedOrders: ServiceOrder[], newStatus: VisitStatus) => void
+  /** تغییرات داخل مودال (حذف/انجام‌شدن سرویس) حتی اگر کاربر انصراف بدهد به شیت برسد */
+  onOrdersChange?: (updatedOrders: ServiceOrder[]) => void
 }
 
 export function VisitFinishModal({
@@ -76,6 +79,7 @@ export function VisitFinishModal({
   serviceOrders,
   productOrders,
   onFinished,
+  onOrdersChange,
 }: VisitFinishModalProps) {
   const [orders, setOrders] = useState<ServiceOrder[]>(serviceOrders)
   const [finalStatus, setFinalStatus] = useState<VisitStatus>("ready")
@@ -108,12 +112,12 @@ export function VisitFinishModal({
           updateServiceOrderStatus(visit.id, so.id, "done"),
         ),
       )
-      setOrders((prev) =>
-        prev.map((so) => {
-          const found = updated.find((u) => u.id === so.id)
-          return found ?? so
-        }),
-      )
+      const next = orders.map((so) => {
+        const found = updated.find((u) => u.id === so.id)
+        return found ? { ...so, status: found.status } : so
+      })
+      setOrders(next)
+      onOrdersChange?.(next)
       toast.success("همه سرویس‌های ناتمام به انجام‌شده تغییر کردند")
     } catch {
       toast.error("خطا در آپدیت وضعیت سرویس‌ها")
@@ -127,7 +131,9 @@ export function VisitFinishModal({
     setDeletingId(orderId)
     try {
       await deleteServiceOrder(visit.id, orderId)
-      setOrders((prev) => prev.filter((so) => so.id !== orderId))
+      const next = orders.filter((so) => so.id !== orderId)
+      setOrders(next)
+      onOrdersChange?.(next)
       toast.success("سرویس حذف شد")
     } catch {
       toast.error("خطا در حذف سرویس")
@@ -144,15 +150,21 @@ export function VisitFinishModal({
       toast.success("ویزیت با موفقیت بسته شد")
       onFinished(orders, finalStatus)
       onOpenChange(false)
-    } catch {
-      toast.error("خطا در بستن ویزیت")
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در بستن ویزیت"))
     } finally {
       setConfirming(false)
     }
   }
 
-  const servicesTotal = doneOrders.reduce((s, o) => s + o.price, 0)
-  const productsTotal = productOrders.reduce((s, o) => s + o.total_price, 0)
+  const servicesTotal = doneOrders.reduce((s, o) => s + (Number(o.price) || 0), 0)
+  const productsTotal = productOrders.reduce(
+    (s, o) =>
+      s + (Number(o.total_price) || (o.product ? Number(o.product.selling_price) * Number(o.quantity) : 0) || 0),
+    0,
+  )
+  // تحویل خودرو با سرویس ناتمام مجاز نیست (باید انجام‌شده یا حذف شوند)
+  const blockDelivery = finalStatus === "delivered" && hasUnfinished
   const grandTotal = servicesTotal + productsTotal
 
   return (
@@ -290,7 +302,7 @@ export function VisitFinishModal({
                     className="flex items-center justify-between gap-3 rounded-lg border border-chart-2/20 bg-chart-2/5 px-3 py-2.5"
                   >
                     <span className="text-sm font-medium">
-                      {po.product?.name ?? "کالای ناشناس"}
+                      {po.product?.name ?? po.title ?? "کالای ناشناس"}
                     </span>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="text-xs text-muted-foreground">
@@ -369,6 +381,12 @@ export function VisitFinishModal({
           </RadioGroup>
         </section>
 
+        {blockDelivery && (
+          <p className="text-xs text-destructive">
+            برای «تحویل داده شده»، ابتدا سرویس‌های ناتمام را انجام‌شده کنید یا حذف کنید.
+          </p>
+        )}
+
         <DialogFooter className="gap-2 pt-2 sm:gap-2">
           <Button
             variant="outline"
@@ -379,7 +397,7 @@ export function VisitFinishModal({
           </Button>
           <Button
             onClick={handleConfirm}
-            disabled={confirming}
+            disabled={confirming || markingAll || blockDelivery}
             className="gap-2 font-semibold"
           >
             {confirming ? (

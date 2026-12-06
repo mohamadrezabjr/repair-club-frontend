@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  Camera,
-  CameraOff,
+  ScanLine,
   Check,
   ChevronDown,
   Edit2,
@@ -35,7 +34,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { PLATE_LETTERS, type ApiCar, type ApiCarModel, type ApiUser } from "@/lib/types"
-import { toFa, VISIT_STATUS_LABEL, TRANSMISSION_TYPE_LABEL } from "@/lib/format"
+import { toFa, VISIT_STATUS_LABEL, TRANSMISSION_TYPE_LABEL, onlyDigits, carModelLabel } from "@/lib/format"
+import { getApiErrorMessage } from "@/lib/errors"
 import { LicensePlate } from "@/components/license-plate"
 import {
   searchCars,
@@ -46,13 +46,15 @@ import {
   updateCar,
   updateModel,
   type CreateVisitWithCarPayload,
+  type UpdateCarPayload,
   type IsInGarageResponse,
 } from "@/lib/api"
 import { ServiceOrdersTab } from "@/components/service-orders-tab"
 import { ProductOrdersTab } from "@/components/product-orders-tab"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import type { ServiceOrder, ProductOrder, Visit } from "@/lib/types"
-import { ocrLicensePlate } from "@/lib/ocr"
+import { PlateScanner, type ScanResult } from "@/components/plate-scanner"
+import { CarAtAGlance } from "@/components/car-at-a-glance"
 import { toast } from "sonner"
 
 // ─────────────────── حالت‌های اولیه ───────────────────
@@ -86,8 +88,15 @@ type Step = "plate" | "info" | "orders"
 
 // ─────────────────── کامپوننت ───────────────────
 
-export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void } = {}) {
+export function AddCarDialog({
+  onSuccessAction,
+  openSignal = 0,
+}: { onSuccessAction?: () => void; openSignal?: number } = {}) {
   const [open, setOpen] = useState(false)
+  // باز شدن از بیرون (دسترسی سریع / دکمه‌ی حالت خالی): با هر افزایش openSignal
+  useEffect(() => {
+    if (openSignal > 0) setOpen(true)
+  }, [openSignal])
   const [step, setStep] = useState<Step>("plate")
 
   // ── فرم پلاک / اطلاعات ماشین ──
@@ -96,11 +105,8 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
     setForm((f) => ({ ...f, [key]: value }))
 
   // ── دوربین ──
-  const [camActive, setCamActive] = useState(false)
-  const [scanning, setScanning] = useState(false)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const streamRef = useRef<MediaStream | null>(null)
-  const [ocrError, setOcrError] = useState("")
+  // اسکنر پلاک (یادگیری از اصلاحات داخل خود اسکنر، هنگام تأیید کاربر انجام می‌شود)
+  const [scannerOpen, setScannerOpen] = useState(false)
 
   // ── جستجوی پلاک از بک‌اند ──
   const [searchedCars, setSearchedCars] = useState<ApiCar[]>([])
@@ -146,6 +152,10 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
 
   // ── توضیحات ویزیت ──
   const [visitDescription, setVisitDescription] = useState("")
+  // تکمیل اطلاعات ناقصِ خودروی قبلاً ثبت‌شده (فقط فیلدهای خالی پرسیده می‌شوند)
+  const emptyFill = { phone: "", firstName: "", lastName: "", make: "", model: "", year: "" }
+  const [fill, setFill] = useState(emptyFill)
+  const setF = (k: keyof typeof emptyFill, v: string) => setFill((f) => ({ ...f, [k]: v }))
 
   // ── وضعیت submit ──
   const [submitting, setSubmitting] = useState(false)
@@ -187,6 +197,32 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
       })
         .then((cars) => {
           setSearchedCars(cars)
+          // پلاک کامل و دقیقاً مطابق یک خودروی ثبت‌شده → خودکار انتخاب کن (بدون کلیک اضافه)
+          const complete =
+            /^\d{2}$/.test(form.twoDigits) && /^\d{3}$/.test(form.threeDigits) && /^\d{2}$/.test(form.region)
+          const exact = complete
+            ? cars.find(
+                (c) =>
+                  c.plate_first === Number(form.twoDigits) &&
+                  c.plate_letter === form.letter &&
+                  c.plate_second === Number(form.threeDigits) &&
+                  c.plate_region === Number(form.region),
+              )
+            : undefined
+          if (exact) {
+            handleSelectCar(exact)
+            toast.info("این خودرو قبلاً ثبت شده؛ اطلاعاتش بارگذاری شد")
+            // هم‌زمان بررسی کن الان داخل تعمیرگاه است یا نه
+            checkIsInGarage({
+              plate_first: exact.plate_first,
+              plate_letter: exact.plate_letter,
+              plate_second: exact.plate_second,
+              plate_region: exact.plate_region,
+            })
+              .then(setInGarageResult)
+              .catch(() => {})
+            return
+          }
           if (cars.length > 0) setPlateDropOpen(true)
         })
         .catch(() => {})
@@ -231,7 +267,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
   // ────────────────── جستجوی مالک با debounce ───────────────────
 
   const handleOwnerPhoneChange = (value: string) => {
-    const cleaned = value.replace(/\D/g, "")
+    const cleaned = onlyDigits(value)
     setOwn("phone", cleaned)
     setSelectedOwner(null)
     setShowNewOwnerForm(false)
@@ -279,6 +315,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
 
   const handleSelectCar = useCallback((car: ApiCar) => {
     setSelectedCar(car)
+    setFill({ phone: "", firstName: "", lastName: "", make: "", model: "", year: "" })
     setPlateDropOpen(false)
     setEditingCar(false)
     setEditingModel(false)
@@ -369,64 +406,18 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
     }
   }
 
-  // ─────────────────── دوربین ───────────────────
+  // ─────────────────── اسکن پلاک ───────────────────
 
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    setCamActive(false)
-  }
-
-  const startCamera = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-      })
-      streamRef.current = stream
-      setCamActive(true)
-    } catch {
-      alert("دسترسی به دوربین امکان‌پذیر نیست. پلاک را دستی وارد کنید.")
-    }
-  }
-
-  useEffect(() => {
-    if (camActive && streamRef.current && videoRef.current) {
-      videoRef.current.srcObject = streamRef.current
-      videoRef.current.play().catch(() => {})
-    }
-  }, [camActive])
-
-  const capturePlate = async () => {
-    if (!videoRef.current) return
-    setScanning(true)
-    setOcrError("")
-    try {
-      const result = await ocrLicensePlate(videoRef.current)
-      if (result.success) {
-        set("twoDigits", result.plate.twoDigits)
-        set("threeDigits", result.plate.threeDigits)
-        if (result.plate.region) set("region", result.plate.region)
-        if (result.letterDetected && result.plate.letter) {
-          set("letter", result.plate.letter)
-          setOcrError("")
-          toast.success("پلاک با موفقیت خوانده شد")
-        } else {
-          // ارقام خوانده شد ولی حرف مطمئن نیست → کاربر حرف را انتخاب کند
-          setOcrError(result.message)
-          toast.info(result.message || "ارقام خوانده شد؛ حرف پلاک را انتخاب کنید")
-        }
-      } else {
-        setOcrError(result.message || "مشکل در خواندن پلاک")
-        toast.error(result.message || "مشکل در خواندن پلاک")
-      }
-      stopCamera()
-    } catch {
-      setOcrError("خطا در خواندن پلاک. لطفاً دوباره تلاش کنید")
-      toast.error("خطا در خواندن پلاک. لطفاً دوباره تلاش کنید")
-      stopCamera()
-    } finally {
-      setScanning(false)
-    }
+  const onScanResult = ({ plate }: ScanResult) => {
+    // پلاک تازه خوانده شد → خودروی انتخاب‌شده‌ی قبلی دیگر معتبر نیست
+    setSelectedCar(null)
+    setInGarageResult(null)
+    setPlateDropOpen(true)
+    set("twoDigits", plate.twoDigits)
+    set("letter", plate.letter || "ب")
+    set("threeDigits", plate.threeDigits)
+    set("region", plate.region)
+    toast.success("پلاک تأیید و ثبت شد")
   }
 
   // ─────────────────── ریست ───────────────────
@@ -456,13 +447,18 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
     setCreatedVisitId(null)
     setVisitServiceOrders([])
     setVisitProductOrders([])
-    stopCamera()
+    setScannerOpen(false)
+    setFill({ phone: "", firstName: "", lastName: "", make: "", model: "", year: "" })
   }
 
   // ─────────────────── اعتبارسنجی ───────────────────
 
   const plateValid =
-    form.twoDigits.length >= 1 && form.threeDigits.length >= 1 && form.region.length >= 1
+    /^\d{2}$/.test(form.twoDigits) && /^\d{3}$/.test(form.threeDigits) && /^\d{2}$/.test(form.region)
+
+  // مالک: یا از لیست انتخاب شده، یا شماره‌ی معتبر وارد شده، یا اصلاً شماره‌ای وارد نشده
+  const ownerPhoneValid =
+    !!selectedOwner || ownerForm.phone === "" || /^09\d{9}$/.test(ownerForm.phone)
 
   const modelValid =
     selectedModel !== null ||
@@ -498,6 +494,23 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
             role: "user" as const,
           }
         : undefined
+
+      // خودروی قبلاً ثبت‌شده: اول اطلاعات ناقصی که کاربر پر کرده ذخیره شود
+      if (selectedCar) {
+        const patch: UpdateCarPayload = {}
+        const o = selectedCar.owner
+        const phone = fill.phone || o?.phone || ""
+        if ((fill.phone || fill.firstName || fill.lastName) && phone) {
+          if (fill.phone && !/^09\d{9}$/.test(fill.phone)) throw new Error("شماره موبایل مالک باید ۱۱ رقم و با ۰۹ شروع شود")
+          patch.owner = {
+            phone,
+            profile: { first_name: fill.firstName || null, last_name: fill.lastName || null },
+          }
+        }
+        if (fill.model.trim()) patch.model = { id: null, make: fill.make.trim() || null, model: fill.model.trim() }
+        if (fill.year) patch.manufacturing_year = Number(fill.year)
+        if (Object.keys(patch).length) await updateCar(selectedCar.id, patch)
+      }
 
       const payload: CreateVisitWithCarPayload = selectedCar
         ? {
@@ -541,7 +554,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
       setStep("orders")
       onSuccessAction?.()
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "خطایی رخ داد"
+      const msg = e instanceof Error && !("isAxiosError" in e) ? e.message : getApiErrorMessage(e)
       setSubmitError(msg)
       toast.error(msg)
     } finally {
@@ -553,7 +566,15 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
 
   return (
     <>
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset() }}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        // سفارش‌های مرحله‌ی سوم فقط در state محلی‌اند؛ با بستن دیالوگ داشبورد را تازه کن
+        if (!o && step === "orders") onSuccessAction?.()
+        setOpen(o)
+        if (!o) reset()
+      }}
+    >
       <DialogTrigger render={<Button size="lg" className="gap-2 font-semibold" />}>
         <Plus className="size-5" />
         ثبت خودروی جدید
@@ -576,69 +597,22 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
           {/* ══════════════ مرحله ۱: پلاک ═════════════ */}
           {step === "plate" && (
             <>
-              {/* دوربین */}
-              <div className="rounded-xl border border-border bg-muted/30 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-muted-foreground">
-                    ثبت پلاک با دوربین
+              {/* اسکن پلاک */}
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="flex w-full items-center gap-3 rounded-xl border border-dashed border-primary/50 bg-primary/5 p-4 text-right transition-colors hover:bg-primary/10"
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                  <ScanLine className="size-6" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold">اسکن پلاک با دوربین</span>
+                  <span className="block text-xs text-muted-foreground">
+                    دوربین را روی پلاک بگیرید؛ خودکار خوانده می‌شود. یا پایین‌تر دستی وارد کنید.
                   </span>
-                  {camActive ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={stopCamera}
-                      className="gap-1.5 text-destructive"
-                    >
-                      <CameraOff className="size-4" /> خاموش کردن
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={startCamera}
-                      className="gap-1.5"
-                    >
-                      <Camera className="size-4" /> روشن کردن دوربین
-                    </Button>
-                  )}
-                </div>
-                {camActive && (
-                  <div className="space-y-3">
-                    <div className="relative overflow-hidden rounded-lg bg-black">
-                      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                      <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        onLoadedMetadata={() => {
-                          videoRef.current?.play().catch(() => {})
-                        }}
-                        className="aspect-video w-full object-cover"
-                      />
-                      <div className="pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-lg border-2 border-dashed border-primary/80" />
-                    </div>
-                    <Button
-                      onClick={capturePlate}
-                      disabled={scanning}
-                      className="w-full gap-2"
-                    >
-                      {scanning ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin" /> در حال تشخیص...
-                        </>
-                      ) : (
-                        <>
-                          <Camera className="size-4" /> گرفتن عکس و تشخیص پلاک
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
-                {ocrError && (
-                  <p className="mt-2 text-xs text-destructive">{ocrError}</p>
-                )}
-              </div>
+                </span>
+              </button>
 
               {/* ورود دستی پلاک */}
               <div className="flex justify-center">
@@ -698,7 +672,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                               <div>
                                 <div className="text-sm font-semibold">
                                   {car.model
-                                    ? `${car.model.make} ${car.model.model}`
+                                    ? [car.model.make, car.model.model].filter(Boolean).join(" ")
                                     : "مدل نامشخص"}
                                   {car.model && (
                                     <span className="mr-2 text-xs text-muted-foreground">
@@ -808,37 +782,15 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                 )
               })()}
 
-              {selectedCar && (
-                <div className="flex items-center justify-between rounded-xl border border-primary/40 bg-primary/10 px-4 py-3">
-                  <div>
-                    <div className="text-sm font-semibold">
-                      {selectedCar.model
-                        ? `${selectedCar.model.make} ${selectedCar.model.model} — ${selectedCar.model.model_year}`
-                        : "مدل نامشخص"}
-                    </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
-                      {selectedCar.owner?.phone ?? "مالک نامشخص"} · کارکرد:{" "}
-                      {toFa(String(selectedCar.last_mileage ?? 0))} کیلومتر
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <LicensePlate
-                      plate={{
-                        twoDigits: String(selectedCar.plate_first),
-                        letter: selectedCar.plate_letter,
-                        threeDigits: String(selectedCar.plate_second),
-                        region: String(selectedCar.plate_region),
-                      }}
-                      size="sm"
-                    />
-                    <button
-                      onClick={() => { setSelectedCar(null); setForm(emptyForm) }}
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
-                </div>
+              {selectedCar && !inGarageResult?.in_garage && (
+                <CarAtAGlance
+                  car={selectedCar}
+                  onClear={() => {
+                    setSelectedCar(null)
+                    setForm(emptyForm)
+                    setInGarageResult(null)
+                  }}
+                />
               )}
             </>
           )}
@@ -849,6 +801,71 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
               {selectedCar ? (
                 /* ────────── ماشین موجود ────────── */
                 <div className="space-y-4">
+                  <CarAtAGlance
+                    car={selectedCar}
+                    currentMileage={form.currentMileage ? Number(form.currentMileage) : null}
+                  />
+
+                  {/* ── فقط اطلاعاتِ ناقص پرسیده می‌شود ── */}
+                  {(() => {
+                    const o = selectedCar.owner
+                    const needPhone = !o?.phone
+                    const needName = !o?.profile?.first_name && !o?.profile?.last_name
+                    const needModel = !selectedCar.model
+                    const needYear = !selectedCar.manufacturing_year
+                    if (!needPhone && !needName && !needModel && !needYear) return null
+                    return (
+                      <div className="space-y-3 rounded-xl border border-chart-3/40 bg-chart-3/5 p-4">
+                        <p className="text-sm font-semibold">تکمیل اطلاعات ناقص <span className="text-xs font-normal text-muted-foreground">(اختیاری — فقط موارد خالی)</span></p>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {needPhone && (
+                            <div className="space-y-1.5">
+                              <Label>موبایل مالک</Label>
+                              <Input dir="ltr" inputMode="tel" value={fill.phone} onChange={(e) => setF("phone", onlyDigits(e.target.value))} placeholder="09xxxxxxxxx" />
+                            </div>
+                          )}
+                          {needName && (
+                            <>
+                              <div className="space-y-1.5">
+                                <Label>نام مالک</Label>
+                                <Input value={fill.firstName} onChange={(e) => setF("firstName", e.target.value)} />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label>نام خانوادگی مالک</Label>
+                                <Input value={fill.lastName} onChange={(e) => setF("lastName", e.target.value)} />
+                              </div>
+                            </>
+                          )}
+                          {needModel && (
+                            <>
+                              <div className="space-y-1.5">
+                                <Label>سازنده</Label>
+                                <Input value={fill.make} onChange={(e) => setF("make", e.target.value)} placeholder="مثلاً ایران خودرو" />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label>مدل خودرو</Label>
+                                <Input value={fill.model} onChange={(e) => setF("model", e.target.value)} placeholder="مثلاً پژو ۲۰۶" />
+                              </div>
+                            </>
+                          )}
+                          {needYear && (
+                            <div className="space-y-1.5">
+                              <Label>سال ساخت</Label>
+                              <Input inputMode="numeric" value={fill.year} onChange={(e) => setF("year", onlyDigits(e.target.value))} placeholder="۱۳۹۸" />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })()}
+
+                  <details className="group rounded-xl border border-border bg-card">
+                    <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold">
+                      مشخصات کامل و ویرایش
+                      <span className="text-xs font-normal text-muted-foreground group-open:hidden">نمایش</span>
+                      <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">بستن</span>
+                    </summary>
+                    <div className="space-y-4 border-t border-border p-3">
 
                   {/* ── مدل خودرو (موجود) ── */}
                   <div className="rounded-xl border border-border bg-card p-4 space-y-3">
@@ -1039,7 +1056,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                             onChange={(e) =>
                               setEditCarForm((f) => ({
                                 ...f,
-                                year: e.target.value.replace(/\D/g, ""),
+                                year: onlyDigits(e.target.value),
                               }))
                             }
                             placeholder="۱۴۰۰"
@@ -1053,7 +1070,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                             onChange={(e) =>
                               setEditCarForm((f) => ({
                                 ...f,
-                                mileage: e.target.value.replace(/\D/g, ""),
+                                mileage: onlyDigits(e.target.value),
                               }))
                             }
                             placeholder="۱۲۰۰۰۰"
@@ -1093,6 +1110,9 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                     </div>
                   </div>
 
+                    </div>
+                  </details>
+
                   {/* ── کیلومتر ویزیت ── */}
                   <div className="rounded-xl border border-border bg-card p-4 space-y-3">
                     <span className="text-sm font-semibold">کیلومتر ویزیت</span>
@@ -1102,16 +1122,22 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                         <Input
                           inputMode="numeric"
                           value={form.currentMileage}
-                          onChange={(e) => set("currentMileage", e.target.value.replace(/\D/g, ""))}
-                          placeholder="مثلاً ۵۲۰۰۰"
+                          onChange={(e) => set("currentMileage", onlyDigits(e.target.value))}
+                          placeholder={selectedCar.last_mileage ? `بیشتر از ${toFa(selectedCar.last_mileage)}` : "مثلاً ۵۲۰۰۰"}
+                          autoFocus
                         />
+                        {form.currentMileage && selectedCar.last_mileage != null && Number(form.currentMileage) < selectedCar.last_mileage && (
+                          <p className="text-xs text-destructive">
+                            از کارکرد قبلی ({toFa(selectedCar.last_mileage)}) کمتر است؛ بررسی کنید.
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         <Label>کیلومتر بعدی (سرویس بعدی)</Label>
                         <Input
                           inputMode="numeric"
                           value={form.nextMileage}
-                          onChange={(e) => set("nextMileage", e.target.value.replace(/\D/g, ""))}
+                          onChange={(e) => set("nextMileage", onlyDigits(e.target.value))}
                           placeholder="مثلاً ۶۰۰۰۰"
                         />
                       </div>
@@ -1347,6 +1373,8 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                                     setIsNewModel(true)
                                     setSelectedModel(null)
                                     setModelDropOpen(false)
+                                    // متن جستجو شده را به‌عنوان نام مدل جدید پیش‌فرض بگذار
+                                    setNewModelForm((f) => ({ ...f, model: f.model || modelSearch.trim() }))
                                   }}
                                   className="flex w-full items-center gap-2 px-4 py-2.5 text-right text-sm text-primary hover:bg-accent"
                                 >
@@ -1425,7 +1453,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                         <Input
                           inputMode="numeric"
                           value={form.year}
-                          onChange={(e) => set("year", e.target.value.replace(/\D/g, ""))}
+                          onChange={(e) => set("year", onlyDigits(e.target.value))}
                           placeholder="۱۴۰۰"
                         />
                       </div>
@@ -1434,7 +1462,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                         <Input
                           inputMode="numeric"
                           value={form.mileage}
-                          onChange={(e) => set("mileage", e.target.value.replace(/\D/g, ""))}
+                          onChange={(e) => set("mileage", onlyDigits(e.target.value))}
                           placeholder="۵۰۰۰۰"
                         />
                       </div>
@@ -1446,7 +1474,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                         <Input
                           inputMode="numeric"
                           value={form.currentMileage}
-                          onChange={(e) => set("currentMileage", e.target.value.replace(/\D/g, ""))}
+                          onChange={(e) => set("currentMileage", onlyDigits(e.target.value))}
                           placeholder="مثلاً ۵۲۰۰۰"
                         />
                       </div>
@@ -1455,7 +1483,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
                         <Input
                           inputMode="numeric"
                           value={form.nextMileage}
-                          onChange={(e) => set("nextMileage", e.target.value.replace(/\D/g, ""))}
+                          onChange={(e) => set("nextMileage", onlyDigits(e.target.value))}
                           placeholder="مثلاً ۶۰۰۰۰"
                         />
                       </div>
@@ -1623,7 +1651,7 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
               {step === "info" && !selectedCar && (
                 <Button
                   onClick={handleSubmit}
-                  disabled={submitting || !modelValid}
+                  disabled={submitting || !modelValid || !ownerPhoneValid}
                   className="gap-2 font-semibold"
                 >
                   {submitting ? (
@@ -1643,11 +1671,17 @@ export function AddCarDialog({ onSuccessAction }: { onSuccessAction?: () => void
       </DialogContent>
     </Dialog>
 
+    <PlateScanner open={scannerOpen} onOpenChange={setScannerOpen} onResult={onScanResult} />
+
     {/* Sheet جزئیات ویزیت فعال — خارج از Dialog تا z-index و focus-trap درست کار کند */}
     <VisitDetailSheet
       visit={inGarageResult?.active_visit as Visit | null ?? null}
       open={activeVisitSheetOpen}
       onOpenChange={setActiveVisitSheetOpen}
+      onUpdate={() => {
+        onSuccessAction?.()
+        setInGarageResult(null)
+      }}
     />
     </>
   )

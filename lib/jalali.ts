@@ -1,46 +1,5 @@
-/**
- * تبدیل تاریخ شمسی (جلالی) به میلادی (ISO)
- * فرمت ورودی: "۱۴۰۳/۰۱/۰۱" یا "1403/1/1"
- * فرمت خروجی: "2024-03-21"
- */
-export function jalaliToIso(jalaliStr: string): string {
-  const cleaned = jalaliStr.replace(/[۰-۹]/g, (d) =>
-    "۰۱۲۳۴۵۶۷۸۹".indexOf(d).toString()
-  )
-  const parts = cleaned.split("/")
-  if (parts.length !== 3) return ""
-
-  const jy = parseInt(parts[0])
-  const jm = parseInt(parts[1])
-  const jd = parseInt(parts[2])
-
-  if (isNaN(jy) || isNaN(jm) || isNaN(jd)) return ""
-
-  const gregorian = jalaliToGregorian(jy, jm, jd)
-  if (!gregorian) return ""
-
-  const y = gregorian.getFullYear()
-  const m = String(gregorian.getMonth() + 1).padStart(2, "0")
-  const d = String(gregorian.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
-
-/**
- * تبدیل تاریخ میلادی به شمسی (جلالی) برای نمایش
- * فرمت خروجی: "۱۴۰۳/۰۱/۰۱"
- */
-export function isoToJalali(isoStr: string): string {
-  const date = new Date(isoStr)
-  if (isNaN(date.getTime())) return isoStr
-
-  const [jy, jm, jd] = gregorianToJalali(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    date.getDate()
-  )
-
-  return `${toFaDigits(jy)}/${toFaDigits(String(jm).padStart(2, "0"))}/${toFaDigits(String(jd).padStart(2, "0"))}`
-}
+// توجه: توابع دست‌ساز jalaliToIso / isoToJalali حذف شدند چون سال اشتباه برمی‌گرداندند.
+// برای تبدیل از react-date-object استفاده کنید (jalaliMonthRangeIso را ببینید).
 
 export function formatJalaliDate(iso: string): string {
   try {
@@ -52,87 +11,6 @@ export function formatJalaliDate(iso: string): string {
   } catch {
     return iso
   }
-}
-
-// ─── توابع تبدیل شمسی به میلادی ──────────────────────────────────
-
-function jalaliToGregorian(jy: number, jm: number, jd: number): Date | null {
-  if (jy < 1000 || jy > 1500 || jm < 1 || jm > 12 || jd < 1 || jd > 31) return null
-
-  const base = jy - 1
-  let totalDays = (base * 365) + Math.floor(base / 4) - Math.floor(base / 100) + Math.floor(base / 400)
-  totalDays -= 226894 // difference between 1 Farvardin 1 and 1 January 1
-  totalDays += dayOfYearJalali(jy, jm, jd)
-
-  // Convert to Gregorian
-  let gYear = 1
-  let remaining = totalDays
-
-  while (true) {
-    const daysInYear = isLeapGregorian(gYear) ? 366 : 365
-    if (remaining <= daysInYear) break
-    remaining -= daysInYear
-    gYear++
-  }
-
-  const gDate = new Date(gYear, 0, 1)
-  gDate.setDate(gDate.getDate() + remaining - 1)
-  return gDate
-}
-
-function dayOfYearJalali(year: number, month: number, day: number): number {
-  const monthDays = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29]
-  // Last month has 30 in leap years, 29 otherwise
-  if (isLeapJalali(year)) {
-    monthDays[11] = 30
-  }
-  let sum = 0
-  for (let i = 0; i < month - 1; i++) {
-    sum += monthDays[i]
-  }
-  return sum + day
-}
-
-function isLeapJalali(year: number): boolean {
-  const y = year - 1
-  return (y % 4 === 3) && (y % 100 !== 99) || (y % 400 === 399)
-}
-
-function isLeapGregorian(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0)
-}
-
-// ─── توابع تبدیل میلادی به شمسی ──────────────────────────────────
-
-function gregorianToJalali(gy: number, gm: number, gd: number): [number, number, number] {
-  const gDate = new Date(gy, gm - 1, gd)
-  const gTime = gDate.getTime()
-  const startDate = new Date(622, 2, 21) // 1 Farvardin 1
-  const diffDays = Math.floor((gTime - startDate.getTime()) / 86400000)
-
-  let jy = 1
-  let remaining = diffDays
-
-  while (true) {
-    const daysInYear = isLeapJalali(jy) ? 366 : 365
-    if (remaining < daysInYear) break
-    remaining -= daysInYear
-    jy++
-  }
-
-  const monthDays = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29]
-  if (isLeapJalali(jy)) monthDays[11] = 30
-
-  let jm = 1
-  for (let i = 0; i < 12; i++) {
-    if (remaining < monthDays[i]) {
-      jm = i + 1
-      break
-    }
-    remaining -= monthDays[i]
-  }
-
-  return [jy, jm, remaining + 1]
 }
 
 function toFaDigits(input: number): string {
@@ -198,4 +76,30 @@ export function jalaliMonthRangeIso(
 /** برچسب فارسی «تیر ۱۴۰۳» */
 export function jalaliMonthLabel(jy: number, jm: number): string {
   return `${JALALI_MONTHS[jm - 1]} ${toFaDigits(jy)}`
+}
+
+/**
+ * تاریخ متنی (شمسی مثل «۱۴۰۲/۰۵/۱۲» یا «1402-5-12»، یا میلادی «2023-08-03») → ISO میلادی.
+ * سال ≥ ۱۷۰۰ میلادی فرض می‌شود، کمتر شمسی. نامعتبر → null.
+ */
+export function parseDateToIso(input: string): string | null {
+  const s = input
+    .trim()
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+  const m = s.match(/^(\d{2,4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/)
+  if (!m) return null
+  let y = Number(m[1])
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null
+  if (y >= 1700) {
+    const dt = new Date(y, mo - 1, d)
+    if (dt.getMonth() !== mo - 1) return null
+    return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+  }
+  if (y < 100) y += y < 50 ? 1400 : 1300 // «02/05/12» → ۱۴۰۲ ، «98/1/1» → ۱۳۹۸
+  const len = new DateObject({ calendar: persian, year: y, month: mo, day: 1 }).month.length
+  if (d > len) return null
+  return toIso(new DateObject({ calendar: persian, year: y, month: mo, day: d }))
 }

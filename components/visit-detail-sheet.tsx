@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import {
   CheckCircle2,
+  ClipboardList,
   Clock,
   Edit2,
   FileText,
@@ -52,11 +53,17 @@ import {
   formatToman,
   toFa,
   VISIT_STATUS_LABEL,
-  TRANSMISSION_TYPE_LABEL,
-} from "@/lib/format"
+  TRANSMISSION_TYPE_LABEL, onlyDigits } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { LicensePlate } from "@/components/license-plate"
-import { updateVisit, updateCar } from "@/lib/api"
+import { updateVisit, updateCar, fetchVisit, patchVisit } from "@/lib/api"
+import useSWR from "swr"
+import Link from "next/link"
+import { VisitInvoiceCard } from "@/components/visit-invoice-card"
+import { VisitIntakeTab } from "@/components/visit-intake-tab"
+import { JalaliDatePicker } from "@/components/jalali-date-picker"
+import { formatJalaliDate } from "@/lib/jalali"
+import { getApiErrorMessage } from "@/lib/errors"
 import { toast } from "sonner"
 
 // ---- وضعیت‌های ویزیت ----
@@ -141,29 +148,47 @@ export function VisitDetailSheet({
   const [localCurrentMileage, setLocalCurrentMileage] = useState<number | null>(visit?.current_mileage ?? null)
   const [localNextMileage, setLocalNextMileage] = useState<number | null>(visit?.next_mileage ?? null)
 
-  // sync وقتی ویزیت از پدر عوض شد
+  // sync داده‌ها هر بار که ویزیت از سرور تازه شد (بدون بستن فرم‌های در حال ویرایش)
   useEffect(() => {
     setLocalOrders(visit?.service_orders ?? [])
     setLocalProductOrders(visit?.product_orders ?? [])
     setLocalStatus(visit?.status ?? "queued")
-    setEditDescription(visit?.description ?? "")
-    setEditStatus(visit?.status ?? "queued")
-    setEditingInfo(false)
     setLocalCar(visit?.car ?? null)
-    setEditingCar(false)
-    setEditingMileage(false)
-    setEditMileageForm({
-      current_mileage: visit?.current_mileage != null ? String(visit.current_mileage) : "",
-      next_mileage: visit?.next_mileage != null ? String(visit.next_mileage) : "",
-    })
     setLocalCurrentMileage(visit?.current_mileage ?? null)
     setLocalNextMileage(visit?.next_mileage ?? null)
   }, [visit])
 
+  // با باز شدن ویزیت دیگر (یا بستن شیت) حالت‌های ویرایش ریست می‌شوند
+  useEffect(() => {
+    setEditDescription(visit?.description ?? "")
+    setEditStatus(visit?.status ?? "queued")
+    setEditingInfo(false)
+    setEditingCar(false)
+    setEditingMileage(false)
+  }, [visit?.id, open]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── مودال پایان ویزیت ──
   const [finishModalOpen, setFinishModalOpen] = useState(false)
 
+  // نسخه‌ی تازه‌ی ویزیت از سرور (جمع فاکتور، پرداخت‌ها، عکس‌ها) — مستقل از اینکه
+  // شیت از کجا باز شده (داشبورد، دیالوگ پذیرش، پرونده‌ی خودرو)
+  const { data: liveVisit, mutate: mutateLive } = useSWR(
+    open && visit ? ["visit", visit.id] : null,
+    () => fetchVisit(visit!.id),
+    { fallbackData: visit ?? undefined, revalidateOnFocus: false },
+  )
+  function refresh() {
+    mutateLive()
+    onUpdate?.()
+  }
+
+  const [editNextDate, setEditNextDate] = useState("")
+  useEffect(() => {
+    setEditNextDate(visit?.next_service_date ?? "")
+  }, [visit?.id, visit?.next_service_date])
+
   if (!visit) return null
+  const v = visit // ویزیتِ قطعاً غیرتهی برای استفاده در توابع async
 
   const { created_at, description } = visit
   const car = localCar
@@ -186,21 +211,29 @@ export function VisitDetailSheet({
     0,
   )
   const isFinished = FINISHED_STATUSES.includes(localStatus)
+  const current = liveVisit ?? visit
+  // کمترین «فاصله‌ی سرویس» از سرویس‌های این ویزیت → پیشنهاد کیلومتر بعدی
+  const intervals = localOrders
+    .map((o) => o.service?.mileage_interval)
+    .filter((x): x is number => !!x && x > 0)
+  const suggestedInterval = intervals.length ? Math.min(...intervals) : null
 
   // ── ذخیره اطلاعات ویزیت ──
   async function saveInfo() {
     setSavingInfo(true)
     try {
-      await updateVisit(visit.id, {
+      const updated = await updateVisit(v.id, {
         description: editDescription || null,
         status: editStatus,
       })
-      setLocalStatus(editStatus)
+      setLocalStatus(updated.status ?? editStatus)
+      setEditDescription(updated.description ?? "")
+      if (updated.product_orders) setLocalProductOrders(updated.product_orders)
       setEditingInfo(false)
       toast.success("اطلاعات ویزیت بروز شد")
-      onUpdate?.()
-    } catch {
-      toast.error("خطا در ذخیره اطلاعات ویزیت")
+      refresh()
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در ذخیره اطلاعات ویزیت"))
     } finally {
       setSavingInfo(false)
     }
@@ -237,9 +270,9 @@ export function VisitDetailSheet({
       setLocalCar((prev) => prev ? { ...prev, ...updated } : prev)
       setEditingCar(false)
       toast.success("اطلاعات خودرو بروز شد")
-      onUpdate?.()
-    } catch {
-      toast.error("خطا در ذخیره اطلاعات خودرو")
+      refresh()
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در ذخیره اطلاعات خودرو"))
     } finally {
       setSavingCar(false)
     }
@@ -247,30 +280,30 @@ export function VisitDetailSheet({
 
   // ── ذخیره اطلاعات کیلومتر ویزیت ──
   async function saveMileage() {
+    const current = editMileageForm.current_mileage ? Number(editMileageForm.current_mileage) : null
+    const next = editMileageForm.next_mileage ? Number(editMileageForm.next_mileage) : null
+    if (current != null && next != null && next <= current) {
+      toast.error("کیلومتر سرویس بعدی باید بیشتر از کیلومتر فعلی باشد")
+      return
+    }
     setSavingMileage(true)
     try {
-      await updateVisit(visit.id, {
-        current_mileage: editMileageForm.current_mileage
-          ? Number(editMileageForm.current_mileage)
-          : null,
-        next_mileage: editMileageForm.next_mileage
-          ? Number(editMileageForm.next_mileage)
-          : null,
+      // سرور کارکرد خودرو (last_mileage) را هم — فقط اگر بیشتر باشد — به‌روز می‌کند
+      const updated = await updateVisit(v.id, {
+        current_mileage: current,
+        next_mileage: next,
       })
-      // هم‌زمان کارکرد (last_mileage) ماشین رو هم آپدیت کن
-      if (car?.id && editMileageForm.current_mileage) {
-        const updatedCar = await updateCar(car.id, {
-          last_mileage: Number(editMileageForm.current_mileage),
-        })
-        setLocalCar(updatedCar)
+      if ((editNextDate || null) !== (v.next_service_date || null)) {
+        await patchVisit(v.id, { next_service_date: editNextDate || null })
       }
+      if (updated.car) setLocalCar(updated.car)
       setEditingMileage(false)
-      setLocalCurrentMileage(editMileageForm.current_mileage ? Number(editMileageForm.current_mileage) : null)
-      setLocalNextMileage(editMileageForm.next_mileage ? Number(editMileageForm.next_mileage) : null)
+      setLocalCurrentMileage(updated.current_mileage ?? current)
+      setLocalNextMileage(updated.next_mileage ?? next)
       toast.success("اطلاعات کیلومتر بروز شد")
-      onUpdate?.()
-    } catch {
-      toast.error("خطا در ذخیره اطلاعات کیلومتر")
+      refresh()
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در ذخیره اطلاعات کیلومتر"))
     } finally {
       setSavingMileage(false)
     }
@@ -305,7 +338,10 @@ export function VisitDetailSheet({
                     size="icon"
                     variant="ghost"
                     className="size-8"
-                    onClick={() => setEditingInfo(true)}
+                    onClick={() => {
+                      setEditStatus(localStatus)
+                      setEditingInfo(true)
+                    }}
                     aria-label="ویرایش اطلاعات ویزیت"
                   >
                     <Edit2 className="size-4" />
@@ -318,8 +354,13 @@ export function VisitDetailSheet({
             <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-3">
               {/* هدر کارت ماشین */}
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                <span className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                   مشخصات خودرو
+                  {car?.id && (
+                    <Link href={`/garage/cars/${car.id}`} className="font-normal normal-case text-primary hover:underline">
+                      پرونده‌ی خودرو ←
+                    </Link>
+                  )}
                 </span>
                 {!editingCar && !editingInfo && (
                   <Button
@@ -411,7 +452,7 @@ export function VisitDetailSheet({
                         onChange={(e) =>
                           setEditCarForm((f) => ({
                             ...f,
-                            manufacturing_year: e.target.value.replace(/\D/g, ""),
+                            manufacturing_year: onlyDigits(e.target.value),
                           }))
                         }
                         placeholder="۱۴۰۰"
@@ -428,7 +469,7 @@ export function VisitDetailSheet({
                         onChange={(e) =>
                           setEditCarForm((f) => ({
                             ...f,
-                            last_mileage: e.target.value.replace(/\D/g, ""),
+                            last_mileage: onlyDigits(e.target.value),
                           }))
                         }
                         placeholder="۵۰۰۰۰"
@@ -479,8 +520,8 @@ export function VisitDetailSheet({
                       className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
                       onClick={() => {
                         setEditMileageForm({
-                          current_mileage: visit?.current_mileage != null ? String(visit.current_mileage) : "",
-                          next_mileage: visit?.next_mileage != null ? String(visit.next_mileage) : "",
+                          current_mileage: localCurrentMileage != null ? String(localCurrentMileage) : "",
+                          next_mileage: localNextMileage != null ? String(localNextMileage) : "",
                         })
                         setEditingMileage(true)
                       }}
@@ -500,6 +541,13 @@ export function VisitDetailSheet({
                       </div>
                     ) : (
                       <span className="text-sm text-muted-foreground">ثبت نشده</span>
+                    )}
+                    {visit.next_service_date && (
+                      <div className="flex items-center gap-1.5 text-sm">
+                        <Clock className="size-3.5 text-chart-3" />
+                        <span className="text-muted-foreground">سرویس بعدی:</span>
+                        <span className="font-medium">{formatJalaliDate(visit.next_service_date)}</span>
+                      </div>
                     )}
                     {localNextMileage != null && (
                       <div className="flex items-center gap-1.5 text-sm">
@@ -522,7 +570,7 @@ export function VisitDetailSheet({
                           onChange={(e) =>
                             setEditMileageForm((f) => ({
                               ...f,
-                              current_mileage: e.target.value.replace(/\D/g, ""),
+                              current_mileage: onlyDigits(e.target.value),
                             }))
                           }
                           placeholder="۵۲۰۰۰"
@@ -539,12 +587,32 @@ export function VisitDetailSheet({
                           onChange={(e) =>
                             setEditMileageForm((f) => ({
                               ...f,
-                              next_mileage: e.target.value.replace(/\D/g, ""),
+                              next_mileage: onlyDigits(e.target.value),
                             }))
                           }
                           placeholder="۶۰۰۰۰"
                           className="h-9 bg-background text-sm"
                         />
+                        {suggestedInterval && editMileageForm.current_mileage && (
+                          <button
+                            type="button"
+                            className="text-xs text-primary hover:underline"
+                            onClick={() =>
+                              setEditMileageForm((f) => ({
+                                ...f,
+                                next_mileage: String(Number(f.current_mileage) + suggestedInterval),
+                              }))
+                            }
+                          >
+                            پیشنهاد: +{toFa(suggestedInterval.toLocaleString("en-US"))} کیلومتر
+                          </button>
+                        )}
+                      </div>
+                      <div className="col-span-2 space-y-1.5">
+                        <label className="text-xs font-medium text-muted-foreground">
+                          تاریخ سرویس بعدی (برای پیامک یادآوری)
+                        </label>
+                        <JalaliDatePicker value={editNextDate} onChange={setEditNextDate} />
                       </div>
                     </div>
                     <div className="flex items-center justify-end gap-2">
@@ -577,6 +645,59 @@ export function VisitDetailSheet({
               </div>
             )}
 
+            {/* فرم ویرایش وضعیت و توضیحات ویزیت */}
+            {editingInfo && (
+              <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">وضعیت ویزیت</label>
+                  <Select
+                    value={VISIT_STATUS_LABEL[editStatus]}
+                    onValueChange={(v) => v && setEditStatus(v as VisitStatus)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ALL_VISIT_STATUSES.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          {VISIT_STATUS_LABEL[st]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {editStatus === "cancelled" && localStatus !== "cancelled" && localProductOrders.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      با لغو ویزیت، قطعات ثبت‌شده به انبار برمی‌گردند.
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">توضیحات</label>
+                  <Textarea
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={cancelEditInfo}
+                    disabled={savingInfo}
+                    className="h-8 gap-1.5 text-xs"
+                  >
+                    <X className="size-3.5" />
+                    انصراف
+                  </Button>
+                  <Button size="sm" onClick={saveInfo} disabled={savingInfo} className="h-8 gap-1.5 text-xs">
+                    {savingInfo ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+                    ذخیره
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {/* توضیحات read-only */}
             {!editingInfo && (description || editDescription) && (
               <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
@@ -602,14 +723,18 @@ export function VisitDetailSheet({
 
           {/* ---- تب‌ها ---- */}
           <Tabs defaultValue="services" className="flex-1 p-6">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="services" className="gap-1.5">
                 <Wrench className="size-4" />
                 سرویس‌ها ({toFa(localOrders.length)})
               </TabsTrigger>
               <TabsTrigger value="products" className="gap-1.5">
                 <Package className="size-4" />
-                قطعات و کالا ({toFa(localProductOrders.length)})
+                قطعات ({toFa(localProductOrders.length)})
+              </TabsTrigger>
+              <TabsTrigger value="intake" className="gap-1.5">
+                <ClipboardList className="size-4" />
+                پذیرش
               </TabsTrigger>
             </TabsList>
 
@@ -618,9 +743,14 @@ export function VisitDetailSheet({
                 visitId={visit.id}
                 visit={visit}
                 serviceOrders={localOrders}
+                readOnly={isFinished}
+                onProductOrdersChange={(orders) => {
+                  setLocalProductOrders(orders)
+                  refresh()
+                }}
                 onUpdate={(updated) => {
                   setLocalOrders(updated)
-                  onUpdate?.()
+                  refresh()
                 }}
               />
             </TabsContent>
@@ -629,31 +759,29 @@ export function VisitDetailSheet({
               <ProductOrdersTab
                 visitId={visit.id}
                 productOrders={localProductOrders}
+                readOnly={isFinished}
                 onUpdate={(updated) => {
                   setLocalProductOrders(updated)
-                  onUpdate?.()
+                  refresh()
                 }}
               />
             </TabsContent>
+
+            <TabsContent value="intake" className="mt-4">
+              {current && <VisitIntakeTab visit={current} readOnly={localStatus === "cancelled"} onChanged={refresh} />}
+            </TabsContent>
           </Tabs>
 
-          {/* ---- جمع کل ---- */}
+          {/* ---- فاکتور، پرداخت و مانده ---- */}
           <div className="border-t border-border bg-card p-6">
-            <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span>هزینه سرویس‌ها</span>
-              <span>{formatToman(servicesTotal)}</span>
-            </div>
-            <div className="mt-1 flex items-center justify-between text-sm text-muted-foreground">
-              <span>هزینه قطعات</span>
-              <span>{formatToman(productsTotal)}</span>
-            </div>
-            <Separator className="my-3" />
-            <div className="flex items-center justify-between">
-              <span className="font-semibold">مبلغ کل قابل پرداخت</span>
-              <span className="text-lg font-bold text-primary">
-                {formatToman(servicesTotal + productsTotal)}
-              </span>
-            </div>
+            {current && current.total_amount !== undefined ? (
+              <VisitInvoiceCard visit={current} readOnly={localStatus === "cancelled"} onChanged={refresh} />
+            ) : (
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">مبلغ کل</span>
+                <span className="text-lg font-bold text-primary">{formatToman(servicesTotal + productsTotal)}</span>
+              </div>
+            )}
           </div>
         </SheetContent>
       </Sheet>
@@ -665,10 +793,14 @@ export function VisitDetailSheet({
         visit={visit}
         serviceOrders={localOrders}
         productOrders={localProductOrders}
+        onOrdersChange={(updatedOrders) => {
+          setLocalOrders(updatedOrders)
+          refresh()
+        }}
         onFinished={(updatedOrders, newStatus) => {
           setLocalOrders(updatedOrders)
           setLocalStatus(newStatus)
-          onUpdate?.()
+          refresh()
         }}
       />
     </>

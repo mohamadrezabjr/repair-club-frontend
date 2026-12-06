@@ -1,16 +1,26 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata } from 'next'
-import { Vazirmatn } from 'next/font/google'
+import localFont from "next/font/local";
 import './globals.css'
 import { AuthProvider } from '@/components/auth-provider'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from '@/components/ui/sonner'
 
-const vazirmatn = Vazirmatn({
-  variable: '--font-vazir',
-  subsets: ['arabic', 'latin'],
-  display: 'swap',
-})
+const vazirmatn = localFont({
+  src: [
+    {
+      path: "../fonts/Vazirmatn/Vazirmatn-Regular.ttf",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../fonts/Vazirmatn/Vazirmatn-Bold.ttf",
+      weight: "700",
+      style: "normal",
+    },
+  ],
+  variable: "--font-vazirmatn",
+});
 
 export const metadata: Metadata = {
   title: 'مدیریت تعمیرگاه | سامانه گاراژ',

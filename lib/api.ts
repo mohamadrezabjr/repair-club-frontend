@@ -1,4 +1,4 @@
-import type { ApiCar, ApiCarModel, ApiUser, ApiVisit, Product, ProductOrder, ProductType, Service, ServiceOrder, ServiceOrderStatus } from "@/lib/types"
+import type { ApiCar, ApiCarModel, ApiUser, ApiVisit, Product, ProductOrder, ProductType, Service, ServiceOrder, ServiceOrderStatus, Visit } from "@/lib/types"
 import { http } from "@/lib/http"
 
 // ─── Is In Garage ──────────────────────────────────────────────────────────
@@ -91,7 +91,10 @@ export async function createCar(body: CreateCarPayload): Promise<ApiCar> {
 export interface UpdateCarPayload {
   manufacturing_year?: number
   last_mileage?: number
-  model?: number
+  /** مدل موجود ({id}) یا مدل جدید ({id: null, make, model}) */
+  model?: { id: number } | { id: null; make?: string | null; model: string }
+  /** مالک با شماره؛ اگر مشتری قبلاً ثبت شده باشد فقط فیلدهای خالیِ پروفایلش تکمیل می‌شود */
+  owner?: { phone: string; profile?: { first_name?: string | null; last_name?: string | null } }
 }
 
 export async function updateCar(id: number, body: UpdateCarPayload): Promise<ApiCar> {
@@ -365,7 +368,7 @@ export type ProductPayload =
       product_type: ProductTypePayload
       name: string
       selling_price: number
-      purchase_price: number
+      purchase_price?: number | null
       stock?: number
       description?: string | null
     }
@@ -434,7 +437,7 @@ export async function searchVisits(params: VisitSearchParams): Promise<ApiVisit[
 
 // ─── Staff ────────────────────────────────────────────────────────────────────
 
-import type { Staff, StaffRole } from "@/lib/types"
+import type { Staff, StaffRole, AdjustReason, ProductLedger, StockAdjustment, ProductImportResult, VisitImportResult, VisitImportRow } from "@/lib/types"
 
 /** دریافت لیست کارکنان فعال */
 export async function fetchStaff(): Promise<Staff[]> {
@@ -578,6 +581,8 @@ export interface ChequeFilters {
   status?: ChequeStatus
   due_from?: string
   due_to?: string
+  cleared_from?: string
+  cleared_to?: string
 }
 
 export async function fetchCheques(filters: ChequeFilters = {}): Promise<Cheque[]> {
@@ -618,10 +623,10 @@ export async function deleteCheque(id: number): Promise<void> {
 
 // ─── انبار (گزارش + ورود کالا + محصول جدید) ─────────────────────────────────
 
-export async function fetchInventoryReport(threshold?: number): Promise<InventoryReport | null> {
+export async function fetchInventoryReport(threshold?: number, slowDays?: number): Promise<InventoryReport | null> {
   try {
     const { data } = await http.get<InventoryReport>("inventory/report/", {
-      params: threshold != null ? { threshold } : undefined,
+      params: { ...(threshold != null ? { threshold } : {}), ...(slowDays ? { slow_days: slowDays } : {}) },
     })
     return data
   } catch {
@@ -648,6 +653,7 @@ export interface StockEntryPayload {
   /** قیمت جدید فروش کالا؛ اگر ارسال نشود قیمت فعلی حفظ می‌شود */
   unit_selling_price?: number
   supplier?: string | null
+  supplier_ref?: number | null
   description?: string | null
 }
 
@@ -659,11 +665,14 @@ export async function createStockEntry(body: StockEntryPayload): Promise<StockEn
 
 export interface CreateProductPayload {
   name: string
+  code?: string
+  location?: string
   selling_price: number
-  purchase_price: number
+  purchase_price?: number | null
   stock: number
   description?: string | null
   product_type?: { id: number } | { id: null; name: string } | null
+  reorder_level?: number | null
 }
 
 /** ساخت محصول جدید در انبار */
@@ -674,11 +683,17 @@ export async function createProduct(body: CreateProductPayload): Promise<Product
 
 export interface UpdateProductPayload {
   name?: string
+  code?: string
+  location?: string
+  /** علت تغییر موجودی (در کاردکس ثبت می‌شود) */
+  adjust_reason?: AdjustReason
+  adjust_note?: string
   selling_price?: number
-  purchase_price?: number
+  purchase_price?: number | null
   stock?: number
   description?: string | null
   product_type?: { id: number } | { id: null; name: string } | null
+  reorder_level?: number | null
 }
 
 /** ویرایش محصول انبار (نام، قیمت، موجودی، نوع، توضیحات) */
@@ -687,7 +702,286 @@ export async function updateProduct(id: number, body: UpdateProductPayload): Pro
   return data
 }
 
+/** کاردکس کالا: همه‌ی ورود/خروج‌ها با مانده */
+export async function fetchProductLedger(id: number): Promise<ProductLedger> {
+  const { data } = await http.get<ProductLedger>(`inventory/products/${id}/ledger/`)
+  return data
+}
+
+/** اصلاح موجودی با علت: counted = موجودی شمارش‌شده، یا delta = مقدار تغییر */
+export async function adjustProductStock(
+  id: number,
+  body: { counted?: number; delta?: number; reason: AdjustReason; note?: string },
+): Promise<{ product: Product; adjustment: StockAdjustment | null }> {
+  const { data } = await http.post(`inventory/products/${id}/adjust/`, body)
+  return data
+}
+
+export async function importProducts(rows: Record<string, unknown>[], dryRun: boolean): Promise<ProductImportResult> {
+  const { data } = await http.post<ProductImportResult>("inventory/products/import/", { rows, dry_run: dryRun })
+  return data
+}
+
+/** دریافت فایل CSV از سرور (با کوکی احراز هویت) و ذخیره */
+export async function downloadFromApi(path: string, filename: string): Promise<void> {
+  const { data } = await http.get<Blob>(path, { responseType: "blob" })
+  const url = URL.createObjectURL(data)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** ورود سوابق قدیمی (ویزیت‌های قبل از راه‌اندازی سیستم) */
+export async function importVisits(rows: VisitImportRow[], dryRun: boolean): Promise<VisitImportResult> {
+  const { data } = await http.post<VisitImportResult>("garage/visits/import/", { rows, dry_run: dryRun })
+  return data
+}
+
 /** حذف محصول انبار */
 export async function deleteProduct(id: number): Promise<void> {
   await http.delete(`inventory/products/${id}/`)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// امکانات جدید: پرداخت، فاکتور، گزارش‌ها، تأمین‌کننده، پیامک، کاربران، سابقه
+// (این توابع خطا را پرتاب می‌کنند تا SWR/فرم پیام خطا نشان دهد)
+// ═══════════════════════════════════════════════════════════════════════════
+
+import type {
+  CarHistory,
+  CashClosing,
+  DailyReport,
+  Debtor,
+  NotificationLog,
+  AuditLog,
+  Paginated,
+  Payment,
+  StaffPerformance,
+  StaffUser,
+  Supplier,
+  SupplierPayment,
+  TopItems,
+  TrendPoint,
+  UserRole,
+  ApprovalStatus,
+} from "@/lib/types"
+
+// ─── ویزیت: فاکتور، پیش‌فاکتور، پذیرش ───────────────────────────────────────
+
+export interface VisitExtraPatch {
+  discount?: number
+  tax_percent?: number
+  approval_status?: ApprovalStatus
+  next_service_date?: string | null
+  fuel_level?: number | null
+  checklist?: Record<string, boolean | string>
+  intake_notes?: string | null
+}
+
+export async function patchVisit(visitId: number, body: VisitExtraPatch): Promise<Visit> {
+  const { data } = await http.patch<Visit>(`garage/visits/${visitId}/`, body)
+  return data
+}
+
+export async function fetchVisit(visitId: number): Promise<Visit> {
+  const { data } = await http.get<Visit>(`garage/visits/${visitId}/`)
+  return data
+}
+
+export async function issueInvoiceNumber(visitId: number): Promise<Visit> {
+  const { data } = await http.post<Visit>(`garage/visits/${visitId}/invoice/`)
+  return data
+}
+
+export async function uploadVisitPhotos(visitId: number, files: File[], caption?: string): Promise<Visit> {
+  const form = new FormData()
+  files.forEach((f) => form.append("file", f))
+  if (caption) form.append("caption", caption)
+  const { data } = await http.post<Visit>(`garage/visits/${visitId}/photos/`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  })
+  return data
+}
+
+export async function deleteVisitPhoto(photoId: number): Promise<void> {
+  await http.delete(`garage/visit-photos/${photoId}/`)
+}
+
+export async function fetchCarHistory(carId: number): Promise<CarHistory> {
+  const { data } = await http.get<CarHistory>(`garage/cars/${carId}/history/`)
+  return data
+}
+
+export async function fetchVisitNotifications(visitId: number): Promise<NotificationLog[]> {
+  const { data } = await http.get<NotificationLog[]>("notifications/", { params: { visit: visitId } })
+  return data
+}
+
+export async function searchVisitsPage(
+  params: VisitSearchParams,
+  page: number,
+  pageSize = 20,
+): Promise<Paginated<Visit>> {
+  const { data } = await http.get<Paginated<Visit>>("garage/visits/search/", {
+    params: { ...params, page, page_size: pageSize },
+  })
+  return data
+}
+
+// ─── پرداخت مشتری ──────────────────────────────────────────────────────────
+
+export interface PaymentPayload {
+  visit: number
+  amount: number
+  method: PaymentMethod
+  paid_at?: string
+  description?: string | null
+  cheque_number?: string | null
+  bank_name?: string | null
+  due_date?: string | null
+}
+
+export async function createPayment(body: PaymentPayload): Promise<Payment> {
+  const { data } = await http.post<Payment>("accounting/payments/", body)
+  return data
+}
+
+export async function deletePayment(id: number): Promise<void> {
+  await http.delete(`accounting/payments/${id}/`)
+}
+
+// ─── گزارش‌ها ───────────────────────────────────────────────────────────────
+
+export async function fetchDebtors(): Promise<Debtor[]> {
+  const { data } = await http.get<Debtor[]>("accounting/debtors/")
+  return data
+}
+
+export async function fetchTrend(ranges: { from: string; to: string }[]): Promise<TrendPoint[]> {
+  const { data } = await http.get<TrendPoint[]>("accounting/reports/trend/", {
+    params: { ranges: ranges.map((r) => `${r.from}:${r.to}`).join(",") },
+  })
+  return data
+}
+
+export async function fetchTopItems(dateFrom: string, dateTo: string): Promise<TopItems> {
+  const { data } = await http.get<TopItems>("accounting/reports/top-items/", {
+    params: { date_from: dateFrom, date_to: dateTo },
+  })
+  return data
+}
+
+export async function fetchStaffPerformance(dateFrom: string, dateTo: string): Promise<StaffPerformance[]> {
+  const { data } = await http.get<StaffPerformance[]>("accounting/reports/staff/", {
+    params: { date_from: dateFrom, date_to: dateTo },
+  })
+  return data
+}
+
+export async function fetchDailyReport(date: string): Promise<DailyReport> {
+  const { data } = await http.get<DailyReport>("accounting/reports/daily/", { params: { date } })
+  return data
+}
+
+export async function createCashClosing(body: { date: string; counted_cash: number; note?: string | null }): Promise<CashClosing> {
+  const { data } = await http.post<CashClosing>("accounting/cash-closings/", body)
+  return data
+}
+
+export async function deleteCashClosing(id: number): Promise<void> {
+  await http.delete(`accounting/cash-closings/${id}/`)
+}
+
+export async function fetchDueSoonCheques(days = 7): Promise<Cheque[]> {
+  const { data } = await http.get<Cheque[]>("accounting/cheques/", { params: { due_within: days } })
+  return data
+}
+
+/** دانلود CSV (قابل باز شدن در اکسل) */
+export async function downloadExport(
+  kind: "transactions" | "payments" | "sales",
+  dateFrom: string,
+  dateTo: string,
+): Promise<void> {
+  const res = await http.get(`accounting/export/${kind}/`, {
+    params: { date_from: dateFrom, date_to: dateTo },
+    responseType: "blob",
+  })
+  const url = URL.createObjectURL(res.data as Blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = `${kind}_${dateFrom}_${dateTo}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+// ─── تأمین‌کنندگان ──────────────────────────────────────────────────────────
+
+export async function fetchSuppliers(name?: string): Promise<Supplier[]> {
+  const { data } = await http.get<Supplier[]>("inventory/suppliers/", {
+    params: name ? { name } : undefined,
+  })
+  return data
+}
+
+export async function createSupplier(body: { name: string; phone?: string | null; description?: string | null }): Promise<Supplier> {
+  const { data } = await http.post<Supplier>("inventory/suppliers/", body)
+  return data
+}
+
+export async function createSupplierPayment(body: { supplier: number; amount: number; method?: string; paid_at?: string; description?: string | null }): Promise<SupplierPayment> {
+  const { data } = await http.post<SupplierPayment>("inventory/supplier_payments/", body)
+  return data
+}
+
+export async function fetchSupplierPayments(supplierId: number): Promise<SupplierPayment[]> {
+  const { data } = await http.get<SupplierPayment[]>("inventory/supplier_payments/", { params: { supplier: supplierId } })
+  return data
+}
+
+// ─── کاربران پنل و سابقه ────────────────────────────────────────────────────
+
+export async function fetchStaffUsers(): Promise<StaffUser[]> {
+  const { data } = await http.get<StaffUser[]>("auth/staff-users/")
+  return data
+}
+
+export async function createStaffUser(body: {
+  phone: string; password: string; role: UserRole; first_name?: string; last_name?: string
+}): Promise<StaffUser> {
+  const { data } = await http.post<StaffUser>("auth/staff-users/", body)
+  return data
+}
+
+export async function updateStaffUser(id: string, body: Partial<{
+  role: UserRole; is_active: boolean; password: string; first_name: string; last_name: string
+}>): Promise<StaffUser> {
+  const { data } = await http.patch<StaffUser>(`auth/staff-users/${id}/`, body)
+  return data
+}
+
+export async function fetchAuditLogs(params: { model?: string; action?: string; user?: string; page: number }): Promise<Paginated<AuditLog>> {
+  const { data } = await http.get<Paginated<AuditLog>>("audit/", { params: { ...params, page_size: 50 } })
+  return data
+}
+
+// ─── فهرست ویزیت‌ها با فیلتر وضعیت و صفحه‌بندی ──────────────────────────────
+
+export async function fetchVisitsByStatus(statuses: string[]): Promise<Visit[]> {
+  const { data } = await http.get<Visit[]>("garage/visits/", { params: { status: statuses.join(",") } })
+  return data
+}
+
+export async function fetchVisitsPage(params: {
+  status: string
+  page: number
+  page_size?: number
+  ordering?: "created_at" | "-created_at"
+}): Promise<Paginated<Visit>> {
+  const { data } = await http.get<Paginated<Visit>>("garage/visits/", { params })
+  return data
 }

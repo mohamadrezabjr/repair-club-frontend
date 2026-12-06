@@ -5,7 +5,7 @@ import { AccountingDashboard } from "@/components/accounting-dashboard"
 
 export default function AccountingPage() {
   return (
-    <RequireAdmin>
+    <RequireAdmin roles={["admin", "accountant"]}>
       <AccountingDashboard />
     </RequireAdmin>
   )

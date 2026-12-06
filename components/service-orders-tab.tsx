@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { formatToman, toFa, SERVICE_ORDER_STATUS_LABEL as SERVICE_ORDER_STATUS_LABEL_SHARED } from "@/lib/format"
+import { formatToman, toFa, SERVICE_ORDER_STATUS_LABEL as SERVICE_ORDER_STATUS_LABEL_SHARED, onlyDigits } from "@/lib/format"
 import {
   fetchServices,
   fetchStaff,
@@ -34,8 +34,9 @@ import {
   deleteServiceOrder,
   type ServiceOrderPayload,
 } from "@/lib/api"
-import type { Service, ServiceOrder, ServiceOrderStatus, Staff, Visit } from "@/lib/types"
-import { updateVisit } from "@/lib/api"
+import type { ProductOrder, Service, ServiceOrder, ServiceOrderStatus, Staff, Visit } from "@/lib/types"
+import { getApiErrorMessage } from "@/lib/errors"
+import { updateVisit, fetchProducts } from "@/lib/api"
 
 // ─── ثوابت ──────────────────────────────────────────────────────────────────
 
@@ -49,6 +50,10 @@ const STATUS_STYLE: Record<ServiceOrderStatus, string> = {
 
 const ALL_STATUSES = Object.keys(STATUS_LABEL) as ServiceOrderStatus[]
 
+
+/** حداکثر تعداد موردِ نمایش‌داده‌شده در لیست‌های جستجو (بقیه با جستجوی دقیق‌تر) */
+const PICKER_LIMIT = 30
+
 function orderTitle(so: ServiceOrder): string {
   return so.title ?? so.service?.title ?? "سرویس بدون عنوان"
 }
@@ -59,7 +64,12 @@ interface ServiceOrdersTabProps {
   visitId: number
   visit?: Visit
   serviceOrders: ServiceOrder[]
-  onUpdate: (updatedOrders: ServiceOrder[]) => void
+  /** آرایه‌ی جدید یا تابع updater (برای جلوگیری از stale state در کلیک‌های پشت‌سرهم) */
+  onUpdate: (updated: ServiceOrder[] | ((prev: ServiceOrder[]) => ServiceOrder[])) => void
+  /** برای ویزیت تحویل‌شده/لغوشده: فقط نمایش */
+  readOnly?: boolean
+  /** وقتی قطعات پیشنهادی سرویس همراهش ثبت شوند */
+  onProductOrdersChange?: (orders: ProductOrder[]) => void
 }
 
 export function ServiceOrdersTab({
@@ -67,6 +77,8 @@ export function ServiceOrdersTab({
   visit,
   serviceOrders,
   onUpdate,
+  readOnly = false,
+  onProductOrdersChange,
 }: ServiceOrdersTabProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [staffDialogOpen, setStaffDialogOpen] = useState(false)
@@ -78,10 +90,8 @@ export function ServiceOrdersTab({
     setUpdatingId(orderId)
     try {
       const updated = await updateServiceOrderStatus(visitId, orderId, status)
-      onUpdate(
-        serviceOrders.map((so) =>
-          so.id === orderId ? { ...so, status: updated.status } : so,
-        ),
+      onUpdate((prev) =>
+        prev.map((so) => (so.id === orderId ? { ...so, status: updated.status } : so)),
       )
       toast.success("وضعیت سرویس بروز شد")
     } catch {
@@ -92,10 +102,11 @@ export function ServiceOrdersTab({
   }
 
   async function handleDelete(orderId: number) {
+    if (!window.confirm("این سرویس حذف شود؟")) return
     setDeletingId(orderId)
     try {
       await deleteServiceOrder(visitId, orderId)
-      onUpdate(serviceOrders.filter((so) => so.id !== orderId))
+      onUpdate((prev) => prev.filter((so) => so.id !== orderId))
       toast.success("سرویس حذف شد")
     } catch {
       toast.error("خطا در حذف سرویس")
@@ -111,6 +122,7 @@ export function ServiceOrdersTab({
 
   return (
     <div className="space-y-3">
+      {!readOnly && (
       <div className="flex justify-end gap-2">
         <Button size="sm" className="gap-1.5" onClick={() => setDialogOpen(true)}>
           <Plus className="size-4" />
@@ -121,6 +133,7 @@ export function ServiceOrdersTab({
           افزودن سرویس‌کار
         </Button>
       </div>
+      )}
 
       {serviceOrders.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-10 text-center text-muted-foreground">
@@ -141,6 +154,7 @@ export function ServiceOrdersTab({
                   )}
                   <p className="mt-1 text-sm text-muted-foreground">{formatToman(so.price)}</p>
                 </div>
+                {!readOnly && (
                 <div className="flex items-center gap-1 shrink-0">
                   <Button
                     variant="ghost"
@@ -165,11 +179,13 @@ export function ServiceOrdersTab({
                     )}
                   </Button>
                 </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground shrink-0">وضعیت:</span>
                 <Select
+                  disabled={readOnly}
                   value={STATUS_LABEL[so.status]}
                   onValueChange={(v) =>
                     v && handleStatusChange(so.id, v as ServiceOrderStatus)
@@ -219,13 +235,14 @@ export function ServiceOrdersTab({
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         onAdded={handleAdded}
+        onProductsAdded={onProductOrdersChange}
       />
 
       <AddVisitStaffDialog
         visit={visit}
         open={staffDialogOpen}
         onOpenChange={setStaffDialogOpen}
-        onUpdate={() => onUpdate(serviceOrders)}
+        onUpdate={() => onUpdate((prev) => prev)}
       />
 
       {editingOrder && (
@@ -234,7 +251,7 @@ export function ServiceOrdersTab({
           open={!!editingOrder}
           onOpenChange={(o) => { if (!o) setEditingOrder(null) }}
           onSaved={(updated) => {
-            onUpdate(serviceOrders.map((so) => so.id === updated.id ? updated : so))
+            onUpdate((prev) => prev.map((so) => (so.id === updated.id ? updated : so)))
             setEditingOrder(null)
           }}
         />
@@ -316,7 +333,7 @@ function ServiceSearchCombobox({
         </div>
       ) : (
         <ul className="max-h-56 overflow-y-auto">
-          {filtered.map((s) => (
+          {filtered.slice(0, PICKER_LIMIT).map((s) => (
             <li key={s.id}>
               <button
                 type="button"
@@ -344,6 +361,11 @@ function ServiceSearchCombobox({
               </button>
             </li>
           ))}
+          {filtered.length > PICKER_LIMIT && (
+            <li className="px-3 py-2 text-center text-xs text-muted-foreground">
+              {toFa(filtered.length - PICKER_LIMIT)} مورد دیگر — برای پیدا کردن، دقیق‌تر جستجو کنید
+            </li>
+          )}
           <li>
             <button
               type="button"
@@ -405,6 +427,8 @@ interface AddServiceOrderDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onAdded: (allOrders: ServiceOrder[]) => void
+  /** اگر قطعات پیشنهادی سرویس هم اضافه شدند */
+  onProductsAdded?: (allProductOrders: ProductOrder[]) => void
 }
 
 // فرم مشترک اطلاعات سرویس
@@ -428,7 +452,11 @@ function AddServiceOrderDialog({
   open,
   onOpenChange,
   onAdded,
+  onProductsAdded,
 }: AddServiceOrderDialogProps) {
+  // ── قطعات پیشنهادی سرویس (بر اساس «قطعات لازم» تعریف‌شده روی سرویس) ──
+  const [suggestedQty, setSuggestedQty] = useState<Record<number, number>>({})
+  const { data: allProducts = [] } = useSWR(open ? "inventory-products" : null, fetchProducts, { revalidateOnFocus: false })
   // جستجو
   const [query, setQuery] = useState("")
   const [selectedService, setSelectedService] = useState<Service | null>(null)
@@ -497,6 +525,7 @@ function AddServiceOrderDialog({
   }
 
   function reset() {
+    setSuggestedQty({})
     setQuery("")
     setSelectedService(null)
     setIsCreatingNew(false)
@@ -562,14 +591,22 @@ function AddServiceOrderDialog({
       }
     }
 
+    const productOrders = Object.entries(suggestedQty)
+      .filter(([, q]) => q > 0)
+      .map(([pid, q]) => ({ product: { id: Number(pid) }, quantity: q }))
+
     setSubmitting(true)
     try {
-      const updatedVisit = await submitVisitOrders(visitId, { service_orders: [payload] })
-      toast.success("سرویس با موفقیت اضافه شد")
+      const updatedVisit = await submitVisitOrders(visitId, {
+        service_orders: [payload],
+        ...(productOrders.length ? { product_orders: productOrders } : {}),
+      })
+      toast.success(productOrders.length ? "سرویس و قطعات اضافه شدند" : "سرویس با موفقیت اضافه شد")
       onAdded(updatedVisit.service_orders)
+      if (productOrders.length) onProductsAdded?.(updatedVisit.product_orders)
       reset()
-    } catch {
-      toast.error("خطا در ثبت سرویس. لطفاً دوباره تلاش کنید.")
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در ثبت سرویس. لطفاً دوباره تلاش کنید."))
     } finally {
       setSubmitting(false)
     }
@@ -605,6 +642,52 @@ function AddServiceOrderDialog({
                 سرویس موجود انتخاب شد: {selectedService.title}
               </p>
             )}
+            {selectedService && selectedService.products_needed?.length > 0 && (() => {
+              const typeIds = new Set(selectedService.products_needed.map((t) => t.id))
+              const candidates = allProducts.filter((p) => p.product_type && typeIds.has(p.product_type.id))
+              return (
+                <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-border p-2.5">
+                  <p className="text-xs font-medium">
+                    قطعات لازم این سرویس: {selectedService.products_needed.map((t) => t.name).join("، ")}
+                  </p>
+                  {candidates.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">کالایی از این نوع در انبار ثبت نشده است.</p>
+                  ) : (
+                    candidates.map((p) => {
+                      const q = suggestedQty[p.id] ?? 0
+                      return (
+                        <label key={p.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={q > 0}
+                              disabled={p.stock <= 0}
+                              onChange={(e) => setSuggestedQty((s) => ({ ...s, [p.id]: e.target.checked ? 1 : 0 }))}
+                            />
+                            {p.name}
+                            <span className="text-muted-foreground">
+                              ({formatToman(p.selling_price)} · موجودی {toFa(p.stock)})
+                            </span>
+                          </span>
+                          {q > 0 && (
+                            <input
+                              type="number"
+                              min={1}
+                              max={p.stock}
+                              value={q}
+                              onChange={(e) =>
+                                setSuggestedQty((s) => ({ ...s, [p.id]: Math.min(p.stock, Math.max(1, Number(e.target.value) || 1)) }))
+                              }
+                              className="h-7 w-16 rounded border border-input bg-background px-1 text-center"
+                            />
+                          )}
+                        </label>
+                      )
+                    })
+                  )}
+                </div>
+              )
+            })()}
             {isCreatingNew && (
               <p className="text-xs text-chart-2">
                 سرویس جدید ساخته خواهد شد
@@ -647,7 +730,7 @@ function AddServiceOrderDialog({
                     inputMode="numeric"
                     value={newServiceForm.basePrice}
                     onChange={(e) =>
-                      setNs("basePrice", e.target.value.replace(/\D/g, ""))
+                      setNs("basePrice", onlyDigits(e.target.value))
                     }
                     placeholder="۰"
                   />
@@ -661,7 +744,7 @@ function AddServiceOrderDialog({
                     inputMode="numeric"
                     value={newServiceForm.mileageInterval}
                     onChange={(e) =>
-                      setNs("mileageInterval", e.target.value.replace(/\D/g, ""))
+                      setNs("mileageInterval", onlyDigits(e.target.value))
                     }
                     placeholder="۵۰۰۰"
                   />
@@ -687,7 +770,7 @@ function AddServiceOrderDialog({
                     inputMode="numeric"
                     value={orderFields.price}
                     onChange={(e) =>
-                      setO("price", e.target.value.replace(/\D/g, ""))
+                      setO("price", onlyDigits(e.target.value))
                     }
                     placeholder="مثلاً: ۵۰۰۰۰۰"
                   />
@@ -869,7 +952,7 @@ function EditServiceOrderDialog({
             <Input
               inputMode="numeric"
               value={price}
-              onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setPrice(onlyDigits(e.target.value))}
               dir="ltr"
             />
           </div>

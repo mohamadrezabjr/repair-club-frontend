@@ -16,8 +16,24 @@ import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
+import { PANEL_ROLES } from "@/lib/roles"
+import { AppShell } from "@/components/app-shell"
+import type { UserRole } from "@/lib/types"
 
-export function RequireAdmin({ children }: { children: React.ReactNode }) {
+/**
+ * محافظ صفحه بر اساس نقش. پیش‌فرض: همه‌ی نقش‌های پنل (مدیر، پذیرش، حسابدار).
+ * برای صفحه‌های محدودتر roles را بدهید، مثلاً roles={["admin", "accountant"]}.
+ */
+export function RequireAdmin({
+  children,
+  roles = PANEL_ROLES,
+  bare = false,
+}: {
+  children: React.ReactNode
+  roles?: UserRole[]
+  /** بدون منو و نوار کناری (مثلاً صفحه‌ی چاپ فاکتور) */
+  bare?: boolean
+}) {
   const { user, isLoading } = useAuth()
   const router = useRouter()
 
@@ -29,11 +45,11 @@ export function RequireAdmin({ children }: { children: React.ReactNode }) {
       return
     }
 
-    if (user.role !== "admin") {
+    if (!roles.includes(user.role)) {
       toast.error("شما دسترسی به این صفحه را ندارید")
-      router.replace("/login")
+      router.replace(PANEL_ROLES.includes(user.role) ? "/garage" : "/login")
     }
-  }, [isLoading, user, router])
+  }, [isLoading, user, router, roles])
 
   // Show spinner while loading auth state
   if (isLoading) {
@@ -45,9 +61,9 @@ export function RequireAdmin({ children }: { children: React.ReactNode }) {
   }
 
   // Do not flash children to non-admin users during redirect
-  if (!user || user.role !== "admin") {
+  if (!user || !roles.includes(user.role)) {
     return null
   }
 
-  return <>{children}</>
+  return bare ? <>{children}</> : <AppShell>{children}</AppShell>
 }

@@ -6,7 +6,7 @@
  * Responsibilities:
  *  - Bootstraps the session on mount by calling GET auth/auth_me (uses the
  *    access_token cookie injected by the Axios interceptor).
- *  - Exposes login(), register(), and logout() helpers.
+ *  - Exposes login() and logout() helpers (no public sign-up; the admin creates panel users).
  *  - Persists the access token in a cookie (key: "access_token").
  *  - Provides the current user object and a loading flag to the whole tree.
  */
@@ -20,6 +20,8 @@ import {
   useState,
 } from "react"
 import Cookies from "js-cookie"
+import { mutate as globalMutate } from "swr"
+import { PANEL_ROLES } from "@/lib/roles"
 import { http } from "@/lib/http"
 import type { AuthUser } from "@/lib/types"
 
@@ -30,22 +32,18 @@ export interface LoginPayload {
   password: string
 }
 
-export interface RegisterPayload {
-  phone: string
-  password: string
-  profile: {
-    first_name: string
-    last_name: string
-    email: string
-  }
-}
-
 interface AuthContextValue {
   user: AuthUser | null
   isLoading: boolean
-  login: (payload: LoginPayload) => Promise<void>
-  register: (payload: RegisterPayload) => Promise<void>
+  login: (payload: LoginPayload) => Promise<AuthUser>
   logout: () => void
+}
+
+export class NotAdminError extends Error {
+  constructor() {
+    super("not-admin")
+    this.name = "NotAdminError"
+  }
 }
 
 // ─── Context ─────────────────────────────────────────────────────────────────
@@ -85,31 +83,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     )
     Cookies.set(ACCESS_COOKIE, data.access, { sameSite: "Lax" })
     Cookies.set(REFRESH_COOKIE, data.refresh, { sameSite: "Lax" })
-    
-    const me = await http.get<AuthUser>("auth/auth_me/")
-    setUser(me.data)
-  }, [])
 
-  const register = useCallback(async (payload: RegisterPayload) => {
-    await http.post("auth/register/", payload)
-    // After registration, log the user in automatically
-    const { data } = await http.post<{ refresh: string; access: string }>(
-      "auth/login/",
-      { phone: payload.phone, password: payload.password },
-    )
-    Cookies.set(ACCESS_COOKIE, data.access, { sameSite: "Lax" })
     const me = await http.get<AuthUser>("auth/auth_me/")
+    if (!PANEL_ROLES.includes(me.data.role)) {
+      // این پنل فقط برای مدیر است؛ کاربر عادی را وارد نکن تا بین صفحات پاس‌کاری نشود
+      Cookies.remove(ACCESS_COOKIE)
+      Cookies.remove(REFRESH_COOKIE)
+      throw new NotAdminError()
+    }
     setUser(me.data)
+    return me.data
   }, [])
 
   const logout = useCallback(() => {
     Cookies.remove(ACCESS_COOKIE)
+    Cookies.remove(REFRESH_COOKIE)
     setUser(null)
+    // کش SWR پاک شود تا کاربر بعدی داده‌های قبلی را نبیند
+    globalMutate(() => true, undefined, { revalidate: false })
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isLoading, login, register, logout }),
-    [user, isLoading, login, register, logout],
+    () => ({ user, isLoading, login, logout }),
+    [user, isLoading, login, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

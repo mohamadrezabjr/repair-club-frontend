@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { fetchStaff, createStaff, deleteStaff, fetchStaffRoles, createStaffRole } from "@/lib/api"
+import { fetchStaff, createStaff, updateStaff, fetchStaffRoles, createStaffRole } from "@/lib/api"
+import { onlyDigits } from "@/lib/format"
 import type { Staff, StaffRole } from "@/lib/types"
 
 export function StaffManagementDialog() {
@@ -78,12 +79,26 @@ export function StaffManagementDialog() {
   }
 
   async function handleDeleteStaff(id: number) {
+    if (!window.confirm("این سرویس‌کار غیرفعال شود؟ (سوابق قبلی او حفظ می‌شود)")) return
     try {
-      await deleteStaff(id)
-      toast.success("سرویس‌کار حذف شد")
+      // حذف واقعی نام او را از همه‌ی ویزیت‌های گذشته پاک می‌کند؛ پس غیرفعال می‌کنیم.
+      await updateStaff(id, { is_active: false })
+      toast.success("سرویس‌کار غیرفعال شد")
       mutate()
     } catch {
       toast.error("خطا در حذف سرویس‌کار")
+    }
+  }
+
+  async function handleCommission(id: number, value: number, previous: number) {
+    const v = Math.max(0, Math.min(100, Math.round(value || 0)))
+    if (v === previous) return
+    try {
+      await updateStaff(id, { commission_percent: v })
+      toast.success("درصد کمیسیون ذخیره شد")
+      mutate()
+    } catch {
+      toast.error("خطا در ذخیره کمیسیون")
     }
   }
 
@@ -161,11 +176,11 @@ export function StaffManagementDialog() {
             </div>
             <div className="space-y-1.5">
               <Label>شماره تماس</Label>
-              <Input dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="۰۹۱۲۳��۵۶۷۸۹" />
+              <Input dir="ltr" value={phone} onChange={(e) => setPhone(onlyDigits(e.target.value))} placeholder="۰۹۱۲۳۴۵۶۷۸۹" />
             </div>
             <div className="space-y-1.5">
               <Label>نقش</Label>
-              <Select value={selectedRole} onValueChange={setSelectedRole}>
+              <Select value={selectedRole} onValueChange={(val) => setSelectedRole(val ?? "")}>
                 <SelectTrigger className="w-full">
                   {selectedRole
                     ? roles.find((r) => String(r.id) === selectedRole)?.name ?? "انتخاب نقش..."
@@ -205,9 +220,23 @@ export function StaffManagementDialog() {
                         </p>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteStaff(s.id)}>
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <label className="flex items-center gap-1 text-xs text-muted-foreground" title="درصد کمیسیون از مبلغ سرویس‌ها">
+                        کمیسیون
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          defaultValue={s.commission_percent ?? 0}
+                          onBlur={(e) => handleCommission(s.id, Number(e.target.value), s.commission_percent ?? 0)}
+                          className="h-7 w-14 rounded border border-input bg-background px-1 text-center text-xs"
+                        />
+                        ٪
+                      </label>
+                      <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteStaff(s.id)}>
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
                   </li>
                 ))}
               </ul>

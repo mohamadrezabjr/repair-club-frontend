@@ -4,8 +4,10 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter, usePathname } from "next/navigation"
 import {
+  History,
   Home,
   LogOut,
+  ShieldCheck,
   Menu,
   Search,
   UserCircle,
@@ -25,6 +27,9 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle"
 import { useAuth } from "@/components/auth-provider"
 import { StaffManagementDialog } from "@/components/staff-management-dialog"
+import { StaffUsersDialog } from "@/components/staff-users-dialog"
+import { hasRole, ROLE_LABEL, SECTION_ROLES } from "@/lib/roles"
+import type { UserRole } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export function MobileNav() {
@@ -39,28 +44,15 @@ export function MobileNav() {
     setOpen(false)
   }
 
-  const navItems = [
-    {
-      label: "داشبورد",
-      href: "/garage",
-      icon: <Home className="size-4" />,
-    },
-    {
-      label: "جستجوی ویزیت‌ها",
-      href: "/garage/history",
-      icon: <Search className="size-4" />,
-    },
-    {
-      label: "حسابداری",
-      href: "/accounting",
-      icon: <Wallet className="size-4" />,
-    },
-    {
-      label: "انبار",
-      href: "/inventory",
-      icon: <Warehouse className="size-4" />,
-    },
+  const allNavItems: { label: string; href: string; icon: React.ReactNode; roles: UserRole[] }[] = [
+    { label: "داشبورد", href: "/garage", icon: <Home className="size-4" />, roles: SECTION_ROLES.garage },
+    { label: "جستجوی ویزیت‌ها", href: "/garage/history", icon: <Search className="size-4" />, roles: SECTION_ROLES.garage },
+    { label: "حسابداری", href: "/accounting", icon: <Wallet className="size-4" />, roles: SECTION_ROLES.accounting },
+    { label: "انبار", href: "/inventory", icon: <Warehouse className="size-4" />, roles: SECTION_ROLES.inventory },
+    { label: "سابقه‌ی تغییرات", href: "/audit", icon: <History className="size-4" />, roles: SECTION_ROLES.admin },
   ]
+  // هر نقش فقط لینک‌هایی را می‌بیند که به آن دسترسی دارد
+  const navItems = allNavItems.filter((i) => hasRole(user?.role, i.roles))
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -114,6 +106,7 @@ export function MobileNav() {
                   <p className="truncate text-xs text-muted-foreground" dir="ltr">
                     {user.phone}
                   </p>
+                  <p className="text-xs text-primary">{ROLE_LABEL[user.role]}</p>
                 </div>
               </div>
             ) : (
@@ -156,6 +149,15 @@ export function MobileNav() {
               مدیریت
             </p>
             <StaffManagementDialog />
+            {user?.role === "admin" && (
+              <StaffUsersDialog
+                trigger={
+                  <button className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted">
+                    <ShieldCheck className="size-4" /> کاربران و دسترسی‌ها
+                  </button>
+                }
+              />
+            )}
           </div>
         </div>
 
@@ -171,11 +173,6 @@ export function MobileNav() {
             </button>
           ) : (
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="flex-1" asChild>
-                <Link href="/register" onClick={() => setOpen(false)}>
-                  ثبت‌نام
-                </Link>
-              </Button>
               <Button size="sm" className="flex-1" asChild>
                 <Link href="/login" onClick={() => setOpen(false)}>
                   ورود

@@ -21,8 +21,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { createStockEntry, fetchProducts, fetchStockEntries } from "@/lib/api"
-import { formatToman, toEn, toFa } from "@/lib/format"
+import { fetchSuppliers, createStockEntry, fetchProducts, fetchStockEntries } from "@/lib/api"
+import { formatToman, toEn, toFa, onlyDigits } from "@/lib/format"
+import { getApiErrorMessage } from "@/lib/errors"
+import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { formatJalaliDate } from "@/lib/jalali"
 import type { Product, StockEntry } from "@/lib/types"
 
@@ -47,6 +49,8 @@ export function RestockDialog({
   const [newPurchasePrice, setNewPurchasePrice] = useState("")
   const [newSellingPrice, setNewSellingPrice] = useState("")
   const [supplier, setSupplier] = useState("")
+  const [supplierId, setSupplierId] = useState<string>("")
+  const { data: suppliers = [] } = useSWR(open ? "inventory-suppliers" : null, () => fetchSuppliers())
   const [saving, setSaving] = useState(false)
 
   const { data: products = [] } = useSWR<Product[]>(
@@ -63,6 +67,7 @@ export function RestockDialog({
     () => fetchStockEntries(selected!.id),
     { revalidateOnFocus: false },
   )
+  const historyShown = useShowMore(history, 8, selected?.id)
 
   function reset() {
     setProductId(product ? String(product.id) : "")
@@ -70,12 +75,13 @@ export function RestockDialog({
     setNewPurchasePrice("")
     setNewSellingPrice("")
     setSupplier("")
+    setSupplierId("")
   }
 
   const purchasePriceNum = Number(toEn(newPurchasePrice).replace(/[^\d]/g, ""))
   const sellingPriceNum = Number(toEn(newSellingPrice).replace(/[^\d]/g, ""))
   const sellingPriceDelta = selected && sellingPriceNum > 0 ? sellingPriceNum - selected.selling_price : 0
-  const purchasePriceDelta = selected && purchasePriceNum > 0 ? purchasePriceNum - selected.purchase_price : 0
+  const purchasePriceDelta = selected && purchasePriceNum > 0 && selected.purchase_price != null ? purchasePriceNum - selected.purchase_price : 0
 
   async function handleSubmit() {
     const pid = product ? product.id : Number(productId)
@@ -88,6 +94,11 @@ export function RestockDialog({
       toast.error("تعداد معتبر وارد کنید")
       return
     }
+    // بدون قیمت خرید، هزینه‌ی این خرید در حسابداری ثبت نمی‌شود
+    if (selected && selected.purchase_price == null && !(purchasePriceNum > 0)) {
+      toast.error("برای این کالا هنوز قیمت خرید ثبت نشده؛ قیمت خرید را وارد کنید")
+      return
+    }
     setSaving(true)
     try {
       await createStockEntry({
@@ -96,6 +107,7 @@ export function RestockDialog({
         ...(purchasePriceNum > 0 ? { unit_purchase_price: purchasePriceNum } : {}),
         ...(sellingPriceNum > 0 ? { unit_selling_price: sellingPriceNum } : {}),
         supplier: supplier.trim() || null,
+        supplier_ref: supplierId ? Number(supplierId) : null,
       })
       const priceChanged = purchasePriceNum > 0 || sellingPriceNum > 0
       toast.success(priceChanged ? "ورود کالا ثبت شد و قیمت‌ها به‌روزرسانی شد" : "ورود کالا ثبت شد (قیمت بدون تغییر)")
@@ -103,8 +115,8 @@ export function RestockDialog({
       mutateHistory()
       setOpen(false)
       onSuccess?.()
-    } catch {
-      toast.error("خطا در ثبت ورود کالا")
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "خطا در ثبت ورود کالا"))
     } finally {
       setSaving(false)
     }
@@ -164,12 +176,12 @@ export function RestockDialog({
           {/* قیمت‌های جدید */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>قیمت جدید خرید (تومان)</Label>
+              <Label>قیمت خرید این محموله (تومان)</Label>
               <Input
                 dir="ltr"
                 value={newPurchasePrice}
-                onChange={(e) => setNewPurchasePrice(e.target.value)}
-                placeholder={selected ? String(selected.purchase_price) : "بدون تغییر"}
+                onChange={(e) => setNewPurchasePrice(onlyDigits(e.target.value))}
+                placeholder={selected?.purchase_price != null ? String(selected.purchase_price) : "الزامی — ثبت نشده"}
                 inputMode="numeric"
               />
               {purchasePriceNum > 0 && selected && (
@@ -183,11 +195,11 @@ export function RestockDialog({
               )}
             </div>
             <div className="space-y-1.5">
-              <Label>قیمت جدید فروش (تومان)</Label>
+              <Label>قیمت فروش جدید (تومان)</Label>
               <Input
                 dir="ltr"
                 value={newSellingPrice}
-                onChange={(e) => setNewSellingPrice(e.target.value)}
+                onChange={(e) => setNewSellingPrice(onlyDigits(e.target.value))}
                 placeholder={selected ? String(selected.selling_price) : "بدون تغییر"}
                 inputMode="numeric"
               />
@@ -209,7 +221,21 @@ export function RestockDialog({
 
           <div className="space-y-1.5">
             <Label>تأمین‌کننده</Label>
-            <Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="اختیاری" />
+            {suppliers.length > 0 ? (
+              <select
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                <option value="">— بدون تأمین‌کننده —</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            ) : (
+              <Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="اختیاری (از «تأمین‌کنندگان» در انبار اضافه کنید)" />
+            )}
+            <p className="text-xs text-muted-foreground">با انتخاب تأمین‌کننده، این خرید به بدهی شما به او اضافه می‌شود.</p>
           </div>
 
           <Button onClick={handleSubmit} disabled={saving} className="w-full gap-1.5">
@@ -228,7 +254,7 @@ export function RestockDialog({
                 <p className="py-2 text-center text-xs text-muted-foreground">هنوز ورودی‌ای ثبت نشده است.</p>
               ) : (
                 <ul className="space-y-1">
-                  {history.map((h) => (
+                  {historyShown.visible.map((h) => (
                     <li
                       key={h.id}
                       className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-1.5 text-xs"
@@ -242,6 +268,9 @@ export function RestockDialog({
                     </li>
                   ))}
                 </ul>
+              )}
+              {historyShown.remaining > 0 && (
+                <ShowMoreButton remaining={historyShown.remaining} onClick={historyShown.showMore} />
               )}
             </div>
           )}

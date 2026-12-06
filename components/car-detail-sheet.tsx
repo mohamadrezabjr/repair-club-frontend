@@ -32,7 +32,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import type { Car, ServiceStatus } from "@/lib/types"
-import { formatToman, toEn, toFa, timeAgo } from "@/lib/format"
+import { formatToman, toEn, toFa, timeAgo, onlyDigits } from "@/lib/format"
 import { useGarage } from "@/components/garage-provider"
 import { LicensePlate } from "@/components/license-plate"
 import { cn } from "@/lib/utils"
@@ -161,7 +161,7 @@ export function CarDetailSheet({
                   <Input
                     inputMode="numeric"
                     value={servicePrice}
-                    onChange={(e) => setServicePrice(toFa(e.target.value.replace(/\D/g, "")))}
+                    onChange={(e) => setServicePrice(toFa(onlyDigits(e.target.value)))}
                     placeholder="۸۵۰۰۰۰"
                   />
                 </div>
@@ -240,7 +240,7 @@ export function CarDetailSheet({
                   <Input
                     inputMode="numeric"
                     value={partQty}
-                    onChange={(e) => setPartQty(toFa(e.target.value.replace(/\D/g, "")))}
+                    onChange={(e) => setPartQty(toFa(onlyDigits(e.target.value)))}
                     placeholder="۱"
                     className="text-center"
                   />
@@ -250,7 +250,7 @@ export function CarDetailSheet({
                   <Input
                     inputMode="numeric"
                     value={partPrice}
-                    onChange={(e) => setPartPrice(toFa(e.target.value.replace(/\D/g, "")))}
+                    onChange={(e) => setPartPrice(toFa(onlyDigits(e.target.value)))}
                     placeholder="۱۱۰۰۰۰۰"
                   />
                 </div>

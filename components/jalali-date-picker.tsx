@@ -1,5 +1,6 @@
 "use client"
 
+import { localIsoDate } from "@/lib/format"
 import DatePicker from "react-multi-date-picker"
 import persian from "react-date-object/calendars/persian"
 import persian_fa from "react-date-object/locales/persian_fa"
@@ -34,7 +35,7 @@ export function JalaliDatePicker({
       onChange={(val) => {
         if (val) {
           const d = val as DateObject
-          onChange(d.toDate().toISOString().split("T")[0])
+          onChange(localIsoDate(d.toDate()))
         } else {
           onChange("")
         }

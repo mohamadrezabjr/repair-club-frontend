@@ -16,8 +16,9 @@ import {
 } from "@/components/ui/dialog"
 import { ProductTypeCombobox } from "@/components/product-type-combobox"
 import { updateProduct } from "@/lib/api"
-import { toEn } from "@/lib/format"
-import type { Product, ProductType } from "@/lib/types"
+import { toEn, onlyDigits } from "@/lib/format"
+import { getApiErrorMessage } from "@/lib/errors"
+import { ADJUST_REASON_LABEL, type AdjustReason, type Product, type ProductType } from "@/lib/types"
 
 export function EditProductDialog({
   product,
@@ -33,7 +34,11 @@ export function EditProductDialog({
   const [price, setPrice] = useState(String(product.selling_price))
   const [purchasePrice, setPurchasePrice] = useState(String(product.purchase_price ?? 0))
   const [stock, setStock] = useState(String(product.stock))
+  const [reorderLevel, setReorderLevel] = useState(product.reorder_level != null ? String(product.reorder_level) : "")
   const [description, setDescription] = useState(product.description ?? "")
+  const [code, setCode] = useState(product.code ?? "")
+  const [location, setLocation] = useState(product.location ?? "")
+  const [adjustReason, setAdjustReason] = useState<AdjustReason>("count")
   const [saving, setSaving] = useState(false)
 
   // نوع کالا
@@ -45,9 +50,13 @@ export function EditProductDialog({
     if (open) {
       setName(product.name)
       setPrice(String(product.selling_price))
-      setPurchasePrice(String(product.purchase_price ?? 0))
+      setPurchasePrice(product.purchase_price != null ? String(product.purchase_price) : "")
       setStock(String(product.stock))
+      setReorderLevel(product.reorder_level != null ? String(product.reorder_level) : "")
       setDescription(product.description ?? "")
+      setCode(product.code ?? "")
+      setLocation(product.location ?? "")
+      setAdjustReason("count")
       setSelectedType(product.product_type ?? null)
       setNewTypeName("")
     }
@@ -65,6 +74,10 @@ export function EditProductDialog({
       toast.error("قیمت فروش معتبر وارد کنید")
       return
     }
+    if (toEn(stock).trim() === "") {
+      toast.error("موجودی را وارد کنید (برای صفر، عدد ۰)")
+      return
+    }
     setSaving(true)
     try {
       const productType = selectedType
@@ -72,19 +85,25 @@ export function EditProductDialog({
         : newTypeName.trim()
           ? { id: null as null, name: newTypeName.trim() }
           : null
+      // موجودی فقط اگر کاربر عوضش کرده ارسال شود؛ وگرنه ممکن است مصرف قطعات
+      // در فاصله‌ی باز بودن دیالوگ با عدد قدیمی بازنویسی شود.
       await updateProduct(product.id, {
         name: name.trim(),
         selling_price: sellingPriceNum,
-        purchase_price: purchasePriceNum || 0,
-        stock: stockNum,
+        // قیمت خرید خالی = بدون تغییر (ارسال ۰ قیمت خرید را صفر می‌کرد)
+        ...(purchasePriceNum > 0 ? { purchase_price: purchasePriceNum } : {}),
+        ...(stockNum !== product.stock ? { stock: stockNum, adjust_reason: adjustReason } : {}),
+        code: code.trim(),
+        location: location.trim(),
+        reorder_level: reorderLevel === "" ? null : Number(reorderLevel),
         description: description.trim() || null,
         product_type: productType,
       })
       toast.success("کالا با موفقیت ویرایش شد")
       setOpen(false)
       onSuccess?.()
-    } catch {
-      toast.error("خطا در ویرایش کالا")
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "خطا در ویرایش کالا"))
     } finally {
       setSaving(false)
     }
@@ -108,6 +127,14 @@ export function EditProductDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
+              <Label>کد کالا <span className="text-xs text-muted-foreground">(پارت‌نامبر)</span></Label>
+              <Input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="اختیاری" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>محل نگهداری</Label>
+              <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="مثلاً قفسه ۳" />
+            </div>
+            <div className="space-y-1.5">
               <Label>قیمت فروش (تومان) <span className="text-destructive">*</span></Label>
               <Input dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="180000" inputMode="numeric" />
             </div>
@@ -117,7 +144,25 @@ export function EditProductDialog({
             </div>
             <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>موجودی (تعداد)</Label>
-              <Input dir="ltr" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="0" inputMode="numeric" />
+              <Input dir="ltr" value={stock} onChange={(e) => setStock(onlyDigits(e.target.value))} placeholder="0" inputMode="numeric" />
+            </div>
+            {stock !== "" && Number(stock) !== product.stock && (
+              <div className="col-span-2 space-y-1.5 rounded-lg border border-chart-3/40 bg-chart-3/5 p-2.5">
+                <Label className="text-xs">علت تغییر موجودی (در کاردکس ثبت می‌شود)</Label>
+                <select
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value as AdjustReason)}
+                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                >
+                  {(Object.keys(ADJUST_REASON_LABEL) as AdjustReason[]).map((r) => (
+                    <option key={r} value={r}>{ADJUST_REASON_LABEL[r]}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="space-y-1.5 col-span-2 sm:col-span-1">
+              <Label>حد سفارش <span className="text-xs text-muted-foreground">(هشدار کم‌موجودی)</span></Label>
+              <Input dir="ltr" value={reorderLevel} onChange={(e) => setReorderLevel(onlyDigits(e.target.value))} placeholder="پیش‌فرض" inputMode="numeric" />
             </div>
           </div>
 

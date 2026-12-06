@@ -156,3 +156,10 @@
     transform: translateX(0);
   }
 }
+
+/* خط اسکن در کادر پلاک‌خوان */
+@keyframes scan {
+  0% { top: 8%; }
+  50% { top: 88%; }
+  100% { top: 8%; }
+}

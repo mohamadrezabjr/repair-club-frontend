@@ -17,7 +17,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { formatToman, toFa } from "@/lib/format"
+import { formatToman, toFa, onlyDigits } from "@/lib/format"
 import {
   fetchProducts,
   fetchProductTypes,
@@ -34,23 +34,28 @@ import type { Product, ProductOrder, ProductType } from "@/lib/types"
 interface ProductOrdersTabProps {
   visitId: number
   productOrders: ProductOrder[]
-  onUpdate: (updatedOrders: ProductOrder[]) => void
+  /** آرایه‌ی جدید یا تابع updater (برای جلوگیری از stale state در کلیک‌های پشت‌سرهم) */
+  onUpdate: (updated: ProductOrder[] | ((prev: ProductOrder[]) => ProductOrder[])) => void
+  /** برای ویزیت تحویل‌شده/لغوشده: فقط نمایش */
+  readOnly?: boolean
 }
 
 export function ProductOrdersTab({
   visitId,
   productOrders,
   onUpdate,
+  readOnly = false,
 }: ProductOrdersTabProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingOrder, setEditingOrder] = useState<ProductOrder | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
   async function handleDelete(orderId: number) {
+    if (!window.confirm("این کالا از ویزیت حذف و به انبار برگردانده شود؟")) return
     setDeletingId(orderId)
     try {
       await deleteProductOrder(orderId)
-      onUpdate(productOrders.filter((po) => po.id !== orderId))
+      onUpdate((prev) => prev.filter((po) => po.id !== orderId))
       toast.success("کالا حذف شد")
     } catch {
       toast.error("خطا در حذف کالا")
@@ -66,12 +71,14 @@ export function ProductOrdersTab({
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <Button size="sm" className="gap-1.5" onClick={() => setDialogOpen(true)}>
-          <Plus className="size-4" />
-          افزودن کالا
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className="flex justify-end">
+          <Button size="sm" className="gap-1.5" onClick={() => setDialogOpen(true)}>
+            <Plus className="size-4" />
+            افزودن کالا
+          </Button>
+        </div>
+      )}
 
       {productOrders.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-10 text-center text-muted-foreground">
@@ -88,7 +95,7 @@ export function ProductOrdersTab({
               <Package className="size-4 shrink-0 text-chart-2" />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">
-                  {po.product?.name ?? "کالای ناشناس"}
+                  {po.product?.name ?? po.title ?? "کالای ناشناس"}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {toFa(po.quantity)} عدد
@@ -104,6 +111,7 @@ export function ProductOrdersTab({
                       (po.product ? Number(po.product.selling_price) * po.quantity : 0),
                   )}
                 </span>
+                {!readOnly && (<>
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -126,6 +134,7 @@ export function ProductOrdersTab({
                     <Trash2 className="size-3.5" />
                   )}
                 </Button>
+                </>)}
               </div>
             </li>
           ))}
@@ -145,7 +154,7 @@ export function ProductOrdersTab({
           open={!!editingOrder}
           onOpenChange={(o) => { if (!o) setEditingOrder(null) }}
           onSaved={(updated) => {
-            onUpdate(productOrders.map((po) => po.id === updated.id ? updated : po))
+            onUpdate((prev) => prev.map((po) => (po.id === updated.id ? updated : po)))
             setEditingOrder(null)
           }}
         />
@@ -165,6 +174,10 @@ interface ProductSearchComboboxProps {
   onSelectProduct: (p: Product) => void
   onCreateNew: () => void
 }
+
+
+/** حداکثر تعداد موردِ نمایش‌داده‌شده در لیست‌های جستجو (بقیه با جستجوی دقیق‌تر) */
+const PICKER_LIMIT = 30
 
 function ProductSearchCombobox({
   products,
@@ -225,7 +238,7 @@ function ProductSearchCombobox({
         </div>
       ) : (
         <ul className="max-h-56 overflow-y-auto">
-          {filtered.map((p) => (
+          {filtered.slice(0, PICKER_LIMIT).map((p) => (
             <li key={p.id}>
               <button
                 type="button"
@@ -252,6 +265,11 @@ function ProductSearchCombobox({
               </button>
             </li>
           ))}
+          {filtered.length > PICKER_LIMIT && (
+            <li className="px-3 py-2 text-center text-xs text-muted-foreground">
+              {toFa(filtered.length - PICKER_LIMIT)} مورد دیگر — برای پیدا کردن، دقیق‌تر جستجو کنید
+            </li>
+          )}
           <li>
             <button
               type="button"
@@ -376,7 +394,7 @@ function ProductTypeSearchCombobox({
         </div>
       ) : (
         <ul className="max-h-48 overflow-y-auto">
-          {filtered.map((t) => (
+          {filtered.slice(0, PICKER_LIMIT).map((t) => (
             <li key={t.id}>
               <button
                 type="button"
@@ -397,6 +415,11 @@ function ProductTypeSearchCombobox({
               </button>
             </li>
           ))}
+          {filtered.length > PICKER_LIMIT && (
+            <li className="px-3 py-2 text-center text-xs text-muted-foreground">
+              {toFa(filtered.length - PICKER_LIMIT)} مورد دیگر — برای پیدا کردن، دقیق‌تر جستجو کنید
+            </li>
+          )}
           <li>
             <button
               type="button"
@@ -622,13 +645,20 @@ function AddProductOrderDialog({
         return
       }
 
+      if (newProductForm.productStock && Number(newProductForm.productStock) < qty) {
+        toast.error("موجودی واردشده از تعداد سفارش کمتر است")
+        return
+      }
+
       productPayload = {
         id: null,
         product_type: productTypePayload,
         name,
         selling_price: Number(newProductForm.productSellingPrice),
-        purchase_price: Number(newProductForm.productPurchasePrice) || 0,
-        stock: newProductForm.productStock ? Number(newProductForm.productStock) : undefined,
+        // قیمت خرید خالی = نامشخص (نه صفر)، تا در ورود کالای بعدی پرسیده شود
+        purchase_price: Number(newProductForm.productPurchasePrice) || undefined,
+        // اگر موجودی وارد نشود، کالا برای همین سفارش وارد شده فرض می‌شود (موجودی = تعداد)
+        stock: newProductForm.productStock ? Number(newProductForm.productStock) : qty,
         description: newProductForm.productDesc.trim() || null,
       }
     } else if (selectedProduct) {
@@ -724,7 +754,7 @@ function AddProductOrderDialog({
                     inputMode="numeric"
                     value={newProductForm.productSellingPrice}
                     onChange={(e) =>
-                      setNp("productSellingPrice", e.target.value.replace(/\D/g, ""))
+                      setNp("productSellingPrice", onlyDigits(e.target.value))
                     }
                     placeholder="۱۲۰۰۰۰"
                   />
@@ -738,7 +768,7 @@ function AddProductOrderDialog({
                     inputMode="numeric"
                     value={newProductForm.productPurchasePrice}
                     onChange={(e) =>
-                      setNp("productPurchasePrice", e.target.value.replace(/\D/g, ""))
+                      setNp("productPurchasePrice", onlyDigits(e.target.value))
                     }
                     placeholder="۸۰۰۰۰"
                   />
@@ -752,7 +782,7 @@ function AddProductOrderDialog({
                     inputMode="numeric"
                     value={newProductForm.productStock}
                     onChange={(e) =>
-                      setNp("productStock", e.target.value.replace(/\D/g, ""))
+                      setNp("productStock", onlyDigits(e.target.value))
                     }
                     placeholder="۵۰"
                   />
@@ -838,7 +868,7 @@ function AddProductOrderDialog({
                   inputMode="numeric"
                   value={quantity}
                   onChange={(e) =>
-                    setQuantity(e.target.value.replace(/\D/g, ""))
+                    setQuantity(onlyDigits(e.target.value))
                   }
                   placeholder="۱"
                   dir="ltr"
@@ -943,7 +973,7 @@ function EditProductOrderDialog({
     }
   }
 
-  const productName = order.product?.name ?? "کالا"
+  const productName = order.product?.name ?? order.title ?? "کالا"
   const unitPrice = order.product ? order.total_price / order.quantity : 0
 
   return (
@@ -971,7 +1001,7 @@ function EditProductOrderDialog({
               inputMode="numeric"
               value={quantity}
               onChange={(e) =>
-                setQuantity(e.target.value.replace(/\D/g, ""))
+                setQuantity(onlyDigits(e.target.value))
               }
               dir="ltr"
               className="w-32"

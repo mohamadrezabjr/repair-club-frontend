@@ -3,7 +3,8 @@
 export type TransmissionType = "auto" | "man"
 export type ServiceOrderStatus = "pending" | "in-progress" | "done"
 export type VisitStatus = "ready" | "queued" | "repairing" | "delivered" | "cancelled"
-export type UserRole = "admin" | "user"
+export type UserRole = "admin" | "reception" | "accountant" | "user"
+export type ApprovalStatus = "none" | "pending" | "approved" | "rejected"
 export type PlateLetter =
   | "الف"
   | "ب"
@@ -12,17 +13,26 @@ export type PlateLetter =
   | "ث"
   | "ج"
   | "د"
+  | "ز"
+  | "ژ"
   | "س"
+  | "ش"
   | "ص"
   | "ط"
   | "ع"
+  | "ف"
   | "ق"
+  | "ک"
+  | "گ"
   | "ل"
   | "م"
   | "ن"
   | "و"
   | "ه"
   | "ی"
+  | "D"
+  | "S"
+  | "معلولین"
 
 // ─── Core domain entities (official definitions) ───────────────────────────────
 
@@ -53,6 +63,7 @@ export interface Staff {
   phone: string | null
   role: StaffRole | null
   is_active: boolean
+  commission_percent: number
   created_at: string
 }
 
@@ -89,11 +100,16 @@ export interface ProductType {
 export interface Product {
   id: number
   name: string
+  /** کد فنی / پارت‌نامبر */
+  code: string
+  /** محل نگهداری (قفسه / ردیف) */
+  location: string
   description: string | null
   selling_price: number
-  purchase_price: number
+  purchase_price: number | null
   product_type: ProductType | null
   stock: number
+  reorder_level: number | null
   created_at: string
   updated_at: string
 }
@@ -101,9 +117,16 @@ export interface Product {
 export interface ProductOrder {
   id: number
   product: Product | null
+  /** نام آزاد قطعه (سوابق قدیمی بدون کالای انبار) */
+  title: string | null
+  /** false = سابقه‌ی قدیمی؛ از موجودی کم نشده */
+  affects_stock: boolean
   created_at: string
   updated_at: string
   quantity: number
+  /** قیمت فروش واحد در لحظه‌ی ثبت */
+  unit_price: number | null
+  unit_purchase_price: number | null
   total_price: number
 }
 
@@ -113,7 +136,7 @@ export interface Service {
   description: string | null
   car_model: CarModel | null
   base_price: number | null
-  products_needed: number[]
+  products_needed: ProductType[]
   mileage_interval: number | null
 }
 
@@ -142,6 +165,48 @@ export interface Visit {
   updated_at: string
   description: string | null
   is_ready?: boolean
+  /** سابقه‌ی قدیمی واردشده */
+  is_imported?: boolean
+
+  // ── فاکتور و پرداخت ──
+  delivered_at: string | null
+  next_service_date: string | null
+  discount: number
+  tax_percent: number
+  invoice_number: number | null
+  services_total: number
+  products_total: number
+  subtotal: number
+  tax_amount: number
+  total_amount: number
+  paid_amount: number
+  balance: number
+  payments: VisitPayment[]
+
+  // ── پیش‌فاکتور و پذیرش ──
+  approval_status: ApprovalStatus
+  approved_at: string | null
+  fuel_level: number | null
+  checklist: Record<string, boolean | string>
+  intake_notes: string | null
+  photos: VisitPhoto[]
+}
+
+export interface VisitPayment {
+  id: number
+  amount: number
+  method: PaymentMethod
+  method_display: string
+  paid_at: string
+  description: string | null
+  cheque: number | null
+}
+
+export interface VisitPhoto {
+  id: number
+  url: string
+  caption: string | null
+  created_at: string
 }
 
 // ─── Auth ───────────��───────────────────────────────────────────────────────
@@ -184,13 +249,19 @@ export const PLATE_LETTERS = [
   "ص",
   "ط",
   "ع",
+  "ف",
   "ق",
+  "ک",
+  "گ",
   "ل",
   "م",
   "ن",
   "و",
   "ه",
   "ی",
+  // پلاک سیاسی (D) و کنسولی/خدمات (S)
+  "D",
+  "S",
   "معلولین",
 ]
 
@@ -265,16 +336,33 @@ export interface AccountingSummary {
   income: {
     services: number
     products: number
+    discounts: number
+    tax: number
     other: number
     total: number
   }
   expense: {
-    purchases: number
+    /** بهای تمام‌شده‌ی کالای فروخته‌شده */
+    cogs: number
     manual: number
+    /** خرید انبار در این بازه (اطلاعاتی؛ جزو هزینه‌ی سود نیست) */
+    purchases: number
     by_category: { category: string; amount: number }[]
     total: number
   }
+  gross_profit: number
   profit: number
+  cash: {
+    received: number
+    received_by_method: Partial<Record<PaymentMethod, number>>
+    other_income: number
+    supplier_paid: number
+    manual_expenses: number
+    cash_in: number
+    cash_out: number
+    net: number
+  }
+  receivables: { count: number; amount: number }
   cheques: {
     due: ChequeStat
     cleared: ChequeStat
@@ -293,6 +381,7 @@ export interface StockEntry {
   unit_purchase_price: number
   unit_selling_price: number
   supplier: string | null
+  supplier_ref: number | null
   description: string | null
   total_cost: number
   created_at: string
@@ -301,16 +390,301 @@ export interface StockEntry {
 export interface LowStockItem {
   id: number
   name: string
+  code: string
+  location: string
   stock: number
   selling_price: number
-  purchase_price: number
+  purchase_price: number | null
+  reorder_level: number | null
+  /** تعداد پیشنهادی خرید */
+  suggested_qty: number
+  last_supplier: string | null
+  last_supplier_id: number | null
+  last_purchase_at: string | null
+}
+
+export interface SlowMovingItem {
+  id: number
+  name: string
+  code: string
+  stock: number
+  last_sale: string | null
+  /** سرمایه‌ی خوابیده (به قیمت خرید) */
+  tied_value: number
 }
 
 export interface InventoryReport {
   product_count: number
   total_units: number
+  /** ارزش موجودی به قیمت فروش */
   total_value: number
+  /** ارزش موجودی به قیمت خرید */
+  purchase_value: number
+  /** سود بالقوه؛ اگر قیمت خرید بعضی کالاها ثبت نشده باشد null */
+  potential_margin: number | null
+  missing_purchase_price_count: number
   out_of_stock_count: number
   low_stock_threshold: number
   low_stock: LowStockItem[]
+  slow_days: number
+  slow_moving: SlowMovingItem[]
+  slow_moving_count: number
+  slow_moving_value: number
+}
+
+export type AdjustReason = "count" | "damaged" | "lost" | "returned" | "supplier_return" | "internal" | "other"
+
+export const ADJUST_REASON_LABEL: Record<AdjustReason, string> = {
+  count: "انبارگردانی",
+  damaged: "خراب / ضایعات",
+  lost: "مفقودی",
+  returned: "مرجوعی از مشتری",
+  supplier_return: "برگشت به تأمین‌کننده",
+  internal: "مصرف داخلی",
+  other: "سایر",
+}
+
+export interface StockAdjustment {
+  id: number
+  product: number
+  product_name: string
+  delta: number
+  stock_after: number
+  reason: AdjustReason
+  reason_label: string
+  note: string
+  created_by_name: string | null
+  created_at: string
+}
+
+export interface LedgerRow {
+  kind: "in" | "out" | "adjust"
+  date: string
+  qty: number
+  unit_price: number | null
+  title: string
+  note: string
+  ref: { type: "stock_entry" | "visit" | "adjustment"; id: number } | null
+  balance: number
+}
+
+export interface ProductLedger {
+  product: Product
+  opening_stock: number
+  current_stock: number
+  total_in: number
+  total_out: number
+  total_adjust: number
+  last_sale: string | null
+  rows: LedgerRow[]
+}
+
+export interface ImportRowResult {
+  row: number
+  status: "created" | "updated" | "duplicate" | "error"
+  errors?: string[]
+  id?: number
+  name?: string
+  visit_id?: number | null
+  car_id?: number | null
+  total?: number
+  paid?: number
+}
+
+export interface ProductImportResult {
+  dry_run: boolean
+  created: number
+  updated: number
+  errors: number
+  results: ImportRowResult[]
+}
+
+export interface VisitImportResult {
+  dry_run: boolean
+  created: number
+  duplicate: number
+  error: number
+  total_amount: number
+  total_paid: number
+  results: ImportRowResult[]
+}
+
+/** یک ردیف ورود سابقه‌ی قدیمی (همان قرارداد garage/visits/import/) */
+export interface VisitImportRow {
+  date: string
+  plate_first: number | string
+  plate_letter: string
+  plate_second: number | string
+  plate_region: number | string
+  owner_phone?: string
+  owner_first_name?: string
+  owner_last_name?: string
+  car_model?: string
+  manufacturing_year?: number | string | null
+  mileage?: number | string | null
+  next_mileage?: number | string | null
+  services: { title: string; price: number | string }[]
+  parts: { title?: string; product_id?: number | null; quantity: number | string; unit_price?: number | string | null; unit_purchase_price?: number | string | null }[]
+  discount?: number | string | null
+  /** خالی = تسویه‌ی کامل */
+  paid_amount?: number | string | null
+  payment_method?: "cash" | "card" | "transfer"
+  description?: string
+}
+
+// ─── پرداخت، گزارش‌ها و بدهکاران ─────────────────────────────────────────────
+
+export interface Payment {
+  id: number
+  visit: number
+  amount: number
+  method: PaymentMethod
+  method_display: string
+  paid_at: string
+  description: string | null
+  cheque: number | null
+  created_at: string
+}
+
+export interface Debtor {
+  visit_id: number
+  status: VisitStatus
+  created_at: string
+  invoice_number: number | null
+  plate_number: string | null
+  car: { plate_first: number; plate_letter: string; plate_second: number; plate_region: number } | null
+  owner_name: string | null
+  owner_phone: string | null
+  total_amount: number
+  paid_amount: number
+  balance: number
+}
+
+export interface TrendPoint {
+  date_from: string
+  date_to: string
+  income: number
+  expense: number
+  profit: number
+  received: number
+}
+
+export interface TopItems {
+  services: { title: string; count: number; revenue: number }[]
+  products: { product_id: number | null; name: string; quantity: number; revenue: number; cost: number; profit: number }[]
+}
+
+export interface StaffPerformance {
+  staff_id: number
+  name: string
+  orders: number
+  done: number
+  revenue: number
+  commission_percent: number
+  commission: number
+}
+
+export interface CashClosing {
+  id: number
+  date: string
+  expected_cash: number
+  counted_cash: number
+  difference: number
+  note: string | null
+  created_at: string
+}
+
+export interface DailyReport {
+  date: string
+  payments_by_method: Partial<Record<PaymentMethod, number>>
+  payments_total: number
+  other_income: number
+  expenses: number
+  expected_cash: number
+  payments: { id: number; visit: number; amount: number; method: PaymentMethod; method_display: string; plate: string | null }[]
+  closing: Omit<CashClosing, "date" | "created_at"> | null
+}
+
+// ─── تأمین‌کنندگان ───────────────────────────────────────────────────────────
+
+export interface Supplier {
+  id: number
+  name: string
+  phone: string | null
+  description: string | null
+  is_active: boolean
+  created_at: string
+  total_purchases: number
+  total_paid: number
+  balance: number
+}
+
+export interface SupplierPayment {
+  id: number
+  supplier: number
+  amount: number
+  method: string
+  paid_at: string
+  description: string | null
+}
+
+// ─── پیامک، سابقه‌ی تغییرات، کاربران پنل ─────────────────────────────────────
+
+export interface NotificationLog {
+  id: number
+  kind: string
+  kind_display: string
+  recipient: string
+  message: string
+  status: "sent" | "failed" | "skipped"
+  status_display: string
+  error: string | null
+  visit: number | null
+  created_at: string
+}
+
+export interface AuditLog {
+  id: number
+  user: string | null
+  user_phone: string | null
+  action: "create" | "update" | "delete"
+  action_display: string
+  model: string
+  model_label: string
+  object_id: string
+  object_repr: string
+  changes: Record<string, [unknown, unknown]>
+  created_at: string
+}
+
+export interface StaffUser {
+  id: string
+  phone: string
+  first_name: string | null
+  last_name: string | null
+  role: UserRole
+  is_active: boolean
+  last_login: string | null
+}
+
+export interface CarHistory {
+  car: Car
+  stats: {
+    visit_count: number
+    total_spent: number
+    total_paid: number
+    balance: number
+    first_visit: string | null
+    last_visit: string | null
+    avg_days_between_visits: number | null
+  }
+  other_cars: Car[]
+  visits: Visit[]
+}
+
+export interface Paginated<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
 }

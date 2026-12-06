@@ -4,8 +4,36 @@ export function toFa(input: string | number): string {
   return String(input).replace(/[0-9]/g, (d) => FA_DIGITS[Number(d)])
 }
 
+/** ارقام فارسی (۰-۹) و عربی (٠-٩) را به ارقام لاتین تبدیل می‌کند. */
 export function toEn(input: string): string {
-  return input.replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)))
+  return input
+    .replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+}
+
+/** فقط ارقام لاتین را نگه می‌دارد (ارقام فارسی/عربی اول تبدیل می‌شوند). */
+export function onlyDigits(input: string): string {
+  return toEn(input).replace(/\D/g, "")
+}
+
+/**
+ * تاریخ «محلی» به‌صورت YYYY-MM-DD.
+ * از toISOString() استفاده نکنید: آن تاریخ UTC است و بین ۰۰:۰۰ تا ۰۳:۳۰
+ * به وقت تهران، روز قبل را برمی‌گرداند.
+ */
+export function localIsoDate(d: Date = new Date()): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, "0")
+  const day = String(d.getDate()).padStart(2, "0")
+  return `${y}-${m}-${day}`
+}
+
+/** نام کامل مدل خودرو بدون «null» */
+export function carModelLabel(
+  m: { make?: string | null; model?: string | null; model_year?: number | null } | null | undefined,
+): string {
+  if (!m) return "—"
+  return [m.make, m.model, m.model_year].filter(Boolean).join(" ") || "—"
 }
 
 export function formatToman(value: number): string {

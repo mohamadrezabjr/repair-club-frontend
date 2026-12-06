@@ -54,14 +54,35 @@ http.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean }
 
-    // Only attempt refresh on 401 and only once per request
+    // Only attempt refresh on 401/403 and only once per request
     if (![401, 403].includes(error.response?.status) || originalRequest._retry) {
+      return Promise.reject(error)
+    }
+
+    // خطای ورود/ثبت‌نام (مثلاً رمز اشتباه) ربطی به منقضی شدن توکن ندارد:
+    // نباید refresh و ریدایرکت انجام شود، وگرنه پیام خطا هیچ‌وقت دیده نمی‌شود.
+    if (originalRequest.url?.includes("auth/login/")) {
+      return Promise.reject(error)
+    }
+
+    // ۴۰۳ برای کاربری که توکن معتبر دارد یعنی «دسترسی ندارید»، نه «توکن منقضی شده»
+    if (error.response?.status === 403 && Cookies.get(ACCESS_COOKIE) && !error.response?.data?.code) {
+      return Promise.reject(error)
+    }
+
+    // بدون refresh token تلاش بی‌فایده است
+    if (!Cookies.get(REFRESH_COOKIE) && !originalRequest.url?.includes("auth/refresh/")) {
+      Cookies.remove(ACCESS_COOKIE)
+      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+        window.location.href = "/login"
+      }
       return Promise.reject(error)
     }
 
     // If the 401 came from the refresh endpoint itself → logout
     if (originalRequest.url?.includes("auth/refresh/")) {
       Cookies.remove(ACCESS_COOKIE)
+      Cookies.remove(REFRESH_COOKIE)
       if (typeof window !== "undefined") {
         window.location.href = "/login"
       }
@@ -98,6 +119,7 @@ http.interceptors.response.use(
     } catch (refreshError) {
       processQueue(refreshError, null)
       Cookies.remove(ACCESS_COOKIE)
+      Cookies.remove(REFRESH_COOKIE)
       if (typeof window !== "undefined") {
         window.location.href = "/login"
       }

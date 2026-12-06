@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import {
@@ -14,6 +14,7 @@ import {
   Wallet,
   Warehouse,
   Wrench,
+  Plus,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -32,8 +33,13 @@ import { StaffManagementDialog } from "@/components/staff-management-dialog";
 
 import { LicensePlate } from "@/components/license-plate";
 import { VisitDetailSheet } from "@/components/visit-detail-sheet";
+import { ShowMoreButton } from "@/components/show-more";
+import useSWRInfinite from "swr/infinite";
+import { fetchVisitsByStatus, fetchVisitsPage } from "@/lib/api";
+import type { Paginated } from "@/lib/types";
+import { StaffUsersDialog } from "@/components/staff-users-dialog";
+import { hasRole, SECTION_ROLES } from "@/lib/roles";
 import { useAuth } from "@/components/auth-provider";
-import { fetchVisits } from "@/lib/api";
 import { toFa, VISIT_STATUS_LABEL } from "@/lib/format";
 import type { ServiceOrder, Visit, VisitStatus } from "@/lib/types";
 import { carToPlate } from "@/lib/types";
@@ -41,7 +47,7 @@ import { carToPlate } from "@/lib/types";
 // ---- مقادیر ثابت ----
 const ACTIVE_STATUSES: VisitStatus[] = ["queued", "repairing", "ready"];
 const HISTORY_STATUSES: VisitStatus[] = ["delivered", "cancelled"];
-const RECENT_HISTORY_LIMIT = 5;
+const HISTORY_PAGE_SIZE = 6;
 
 const STATUS_LABEL = VISIT_STATUS_LABEL;
 
@@ -90,17 +96,29 @@ function sortVisits(list: Visit[], sort: SortState): Visit[] {
 
 // ---- کامپوننت اصلی ----
 export function VisitsDashboard() {
+  // فقط ویزیت‌های فعال کامل گرفته می‌شوند (تعدادشان به ظرفیت گاراژ محدود است)
   const {
-    data: visits = [],
+    data: activeList = [],
     isLoading,
-    mutate,
-  } = useSWR<Visit[]>("garage/visits", fetchVisits, {
+    mutate: mutateActive,
+  } = useSWR<Visit[]>(["garage/visits", "active"], () => fetchVisitsByStatus(ACTIVE_STATUSES), {
     revalidateOnFocus: true,
   });
-  const { isLoading: authLoading } = useAuth();
+  const { isLoading: authLoading, user } = useAuth();
+  // دسترسی سریع: /garage?new=1 دیالوگ پذیرش را باز می‌کند
+  const [openNew, setOpenNew] = useState(0);
+  const canReceive = hasRole(user?.role, ["admin", "reception"]);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("new") === "1") {
+      setOpenNew((n) => n + 1);
+      window.history.replaceState(null, "", "/garage");
+    }
+  }, []);
 
   // مدیریت شیت جزئیات ویزیت
-  const [selectedVisit, setSelectedVisit] = useState<Visit | null>(null);
+  // فقط id نگه داشته می‌شود تا شیت همیشه نسخه‌ی تازه‌ی ویزیت (بعد از mutate) را ببیند
+  const [selectedVisitId, setSelectedVisitId] = useState<number | null>(null);
+  const [selectedSnapshot, setSelectedSnapshot] = useState<Visit | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // مرتب‌سازی و فیلتر — بخش فعال
@@ -115,8 +133,35 @@ export function VisitsDashboard() {
     new Set(HISTORY_STATUSES)
   );
 
+  // تاریخچه از سرور صفحه‌به‌صفحه (هر بار ۶ مورد) — نه همه‌ی ویزیت‌های تاریخ
+  const historyStatuses = HISTORY_STATUSES.filter((s) => historyStatusFilter.has(s)).join(",");
+  const historyOrdering = historySort.field === "date" && historySort.dir === "asc" ? "created_at" : "-created_at";
+  const {
+    data: historyPages,
+    size: historySize,
+    setSize: setHistorySize,
+    isValidating: historyValidating,
+    isLoading: historyLoading,
+    mutate: mutateHistory,
+  } = useSWRInfinite<Paginated<Visit>>(
+    (i, prev) => (prev && !prev.next ? null : ["garage/visits/history", historyStatuses, historyOrdering, i + 1]),
+    ([, status, ordering, page]) =>
+      fetchVisitsPage({ status: status as string, ordering: ordering as "created_at" | "-created_at", page: page as number, page_size: HISTORY_PAGE_SIZE }),
+    { revalidateOnFocus: false },
+  );
+  const historyList = historyPages?.flatMap((p) => p.results) ?? [];
+  const historyTotal = historyPages?.[0]?.count ?? 0;
+  const historyHasMore = !!historyPages?.[historyPages.length - 1]?.next;
+  const visits = [...activeList, ...historyList];
+  const selectedVisit = visits.find((v) => v.id === selectedVisitId) ?? selectedSnapshot;
+  const mutate = () => {
+    mutateActive();
+    mutateHistory();
+  };
+
   function openVisit(visit: Visit) {
-    setSelectedVisit(visit);
+    setSelectedVisitId(visit.id);
+    setSelectedSnapshot(visit);
     setSheetOpen(true);
   }
 
@@ -136,15 +181,12 @@ export function VisitsDashboard() {
 
   // بخش ۱: خودروهای فعال داخل گاراژ
   const activeVisits = sortVisits(
-    visits.filter((v) => ACTIVE_STATUSES.includes(v.status) && activeStatusFilter.has(v.status)),
+    activeList.filter((v) => ACTIVE_STATUSES.includes(v.status) && activeStatusFilter.has(v.status)),
     activeSort
   );
 
-  // بخش ۲: تاریخچه اخیر — فقط ۵ مورد آخر
-  const recentHistory = sortVisits(
-    visits.filter((v) => HISTORY_STATUSES.includes(v.status) && historyStatusFilter.has(v.status)),
-    historySort
-  ).slice(0, RECENT_HISTORY_LIMIT);
+  // بخش ۲: تاریخچه اخیر — صفحه‌های گرفته‌شده از سرور
+  const recentHistory = sortVisits(historyList, historySort);
 
   return (
     <div className="min-h-screen bg-background">
@@ -152,15 +194,15 @@ export function VisitsDashboard() {
       <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-11">
-              <Warehouse className="size-5 sm:size-6" />
+            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-11 lg:hidden">
+              <CarIcon className="size-5 sm:size-6" />
             </div>
             <div>
               <h1 className="text-base font-bold leading-tight sm:text-xl">
-                سامانه مدیریت تعمیرگاه
+                پذیرش و خودروها
               </h1>
               <p className="hidden text-sm text-muted-foreground sm:block">
-                مدیریت خودروهای داخل گاراژ
+                خودروهای داخل گاراژ و مراجعات اخیر
               </p>
             </div>
           </div>
@@ -168,18 +210,9 @@ export function VisitsDashboard() {
             {authLoading ? (
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             ) : null}
-            <AddCarDialog onSuccessAction={() => mutate()} />
-            <div className="hidden items-center sm:flex">
-              <Button variant="ghost" size="icon" asChild title="حسابداری">
-                <Link href="/accounting"><Wallet className="size-5" /></Link>
-              </Button>
-              <Button variant="ghost" size="icon" asChild title="انبار">
-                <Link href="/inventory"><Warehouse className="size-5" /></Link>
-              </Button>
-              <StaffManagementDialog />
-            </div>
-            <MobileNav />
-            <ThemeToggle />
+            {hasRole(user?.role, ["admin", "reception"]) && (
+              <AddCarDialog onSuccessAction={() => mutate()} openSignal={openNew} />
+            )}
           </div>
         </div>
       </header>
@@ -210,7 +243,10 @@ export function VisitsDashboard() {
           {isLoading ? (
             <LoadingGrid />
           ) : activeVisits.length === 0 ? (
-            <EmptyState message="هیچ خودرویی با فیلتر انتخابی وجود ندارد." />
+            <EmptyState
+              message={visits.length === 0 ? "هنوز خودرویی پذیرش نشده است." : "هیچ خودرویی با فیلتر انتخابی وجود ندارد."}
+              action={canReceive ? { label: "پذیرش خودروی جدید", onClick: () => setOpenNew((n) => n + 1) } : undefined}
+            />
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {activeVisits.map((visit) => (
@@ -239,7 +275,7 @@ export function VisitsDashboard() {
               />
               <Link
                 href="/garage/history"
-                className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                className="flex items-center gap-1.5 whitespace-nowrap text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 همه ویزیت‌ها
                 <ArrowLeft className="size-3.5" />
@@ -247,16 +283,25 @@ export function VisitsDashboard() {
             </div>
           </div>
 
-          {isLoading ? (
+          {historyLoading ? (
             <LoadingGrid />
           ) : recentHistory.length === 0 ? (
             <EmptyState message="تاریخچه‌ای با فیلتر انتخابی وجود ندارد." />
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {recentHistory.map((visit) => (
-                <VisitCard key={visit.id} visit={visit} onSelect={openVisit} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {recentHistory.map((visit) => (
+                  <VisitCard key={visit.id} visit={visit} onSelect={openVisit} />
+                ))}
+              </div>
+              {historyHasMore && (
+                <ShowMoreButton
+                  remaining={historyTotal - historyList.length}
+                  loading={historyValidating && historySize > (historyPages?.length ?? 0)}
+                  onClick={() => setHistorySize(historySize + 1)}
+                />
+              )}
+            </>
           )}
         </section>
       </main>
@@ -373,11 +418,22 @@ function VisitCard({
 }
 
 // ---- وضعیت خالی ----
-function EmptyState({ message }: { message: string }) {
+function EmptyState({
+  message,
+  action,
+}: {
+  message: string;
+  action?: { label: string; onClick: () => void };
+}) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-      <Warehouse className="size-10 text-muted-foreground/40" />
+    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border px-4 py-8 text-center sm:py-14">
+      <CarIcon className="size-9 text-muted-foreground/40" />
       <p className="text-sm text-muted-foreground">{message}</p>
+      {action && (
+        <Button size="sm" variant="outline" onClick={action.onClick} className="gap-1.5">
+          <Plus className="size-4" /> {action.label}
+        </Button>
+      )}
     </div>
   );
 }
@@ -446,6 +502,7 @@ function SortFilterBar({
       <Select
         value={`${sort.field}__${sort.dir}`}
         onValueChange={(v) => {
+          if (!v) return;
           const [field, dir] = v.split("__") as [SortField, SortDir];
           onSortChange({ field, dir });
         }}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import useSWR from "swr"
+import { RequireAdmin } from "@/components/require-admin"
 import Link from "next/link"
 import {
   ArrowLeft,
@@ -32,8 +32,10 @@ import { MobileNav } from "@/components/mobile-nav"
 import { LicensePlate } from "@/components/license-plate"
 import { VisitReadonlySheet } from "@/components/visit-readonly-sheet"
 import { useAuth } from "@/components/auth-provider"
-import { searchVisits, type VisitSearchParams } from "@/lib/api"
-import { formatToman, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
+import { searchVisitsPage, type VisitSearchParams } from "@/lib/api"
+import useSWRInfinite from "swr/infinite"
+import type { Paginated } from "@/lib/types"
+import { formatToman, toFa, VISIT_STATUS_LABEL, localIsoDate, onlyDigits } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import type { ProductOrder, ServiceOrder, Visit, VisitStatus, Plate } from "@/lib/types"
 import { carToPlate } from "@/lib/types"
@@ -65,11 +67,24 @@ function buildSearchParams(plateObj: Plate, phone: string, dateFrom: string, dat
   }
 }
 
-export default function HistoryPage() {
+function HistoryPageContent() {
   const { isLoading: authLoading } = useAuth()
 
   const [plateObj, setPlateObj] = useState<Plate>(emptyPlate)
   const [phone, setPhone] = useState("")
+  // دسترسی سریع: /garage/history?phone=09... یا ?plate=123
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ph = params.get("phone")
+    const pl = params.get("plate")
+    if (ph) setPhone(onlyDigits(ph))
+    if (pl) {
+      const d = onlyDigits(pl)
+      // ارقام پلاک: ۲ رقم اول، ۳ رقم بعد، ۲ رقم کد شهر
+      setPlateObj((p) => ({ ...p, twoDigits: d.slice(0, 2), threeDigits: d.slice(2, 5), region: d.slice(5, 7) }))
+    }
+    if (ph || pl) window.history.replaceState(null, "", "/garage/history")
+  }, [])
   const [dateFrom, setDateFrom] = useState<string>("")
   const [dateTo, setDateTo] = useState<string>("")
   // DateObject instances for the DatePicker (persian calendar)
@@ -110,14 +125,26 @@ export default function HistoryPage() {
   const hasPlateFilter = plateObj.twoDigits || plateObj.threeDigits || plateObj.region || plateObj.letter !== ""
   const hasAnyFilter = hasPlateFilter || phone.trim() || dateFrom || dateTo
 
+  // صفحه‌بندی سمت سرور: ۲۰ ویزیت در هر صفحه + «نمایش بیشتر»
   const {
-    data: visits = [],
+    data: pages,
     isLoading,
-  } = useSWR<Visit[]>(
-    debouncedParams ? `garage/visits/search?${JSON.stringify(debouncedParams)}` : null,
-    () => debouncedParams ? searchVisits(debouncedParams) : Promise.resolve([]),
+    isValidating,
+    size,
+    setSize,
+  } = useSWRInfinite<Paginated<Visit>>(
+    (index, prev) => {
+      if (!debouncedParams) return null
+      if (prev && !prev.next) return null
+      return ["visit-search", JSON.stringify(debouncedParams), index + 1]
+    },
+    ([, , page]) => searchVisitsPage(debouncedParams!, page as number),
     { revalidateOnFocus: false },
   )
+  const visits = pages?.flatMap((p) => p.results) ?? []
+  const totalCount = pages?.[0]?.count ?? 0
+  const hasMore = !!pages?.[pages.length - 1]?.next
+  const loadingMore = isValidating && size > (pages?.length ?? 0)
 
 
   // Visit detail sheet
@@ -135,12 +162,9 @@ export default function HistoryPage() {
       <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2 sm:gap-3">
-            <Link
-              href="/garage"
-              className="flex size-9 items-center justify-center rounded-xl bg-muted text-muted-foreground hover:bg-muted/80 sm:size-11"
-            >
-              <ArrowLeft className="size-5 sm:size-6" />
-            </Link>
+            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-11 lg:hidden">
+              <Search className="size-5 sm:size-6" />
+            </div>
             <div>
               <h1 className="text-base font-bold leading-tight sm:text-xl">
                 جستجوی ویزیت‌ها
@@ -154,8 +178,7 @@ export default function HistoryPage() {
             {authLoading ? (
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             ) : null}
-            <ThemeToggle />
-            <MobileNav />
+
           </div>
         </div>
       </header>
@@ -189,7 +212,7 @@ export default function HistoryPage() {
                 dir="ltr"
                 placeholder="۰۹۱۲۳۴۵۶۷۸۹"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(onlyDigits(e.target.value))}
                 className="font-mono"
               />
             </div>
@@ -207,7 +230,7 @@ export default function HistoryPage() {
                 onChange={(val) => {
                   if (val) {
                     const d = val as DateObject
-                    const iso = d.toDate().toISOString().split("T")[0]
+                    const iso = localIsoDate(d.toDate())
                     setDateFrom(iso)
                     setDateFromObj(val)
                   } else {
@@ -235,7 +258,7 @@ export default function HistoryPage() {
                 onChange={(val) => {
                   if (val) {
                     const d = val as DateObject
-                    const iso = d.toDate().toISOString().split("T")[0]
+                    const iso = localIsoDate(d.toDate())
                     setDateTo(iso)
                     setDateToObj(val)
                   } else {
@@ -277,7 +300,7 @@ export default function HistoryPage() {
               {debouncedParams ? "نتایج جستجو" : "همه ویزیت‌ها"}
               {debouncedParams && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                  {toFa(visits.length)}
+                  {toFa(totalCount)}
                 </span>
               )}
             </h2>
@@ -306,6 +329,14 @@ export default function HistoryPage() {
               {visits.map((visit) => (
                 <VisitCard key={visit.id} visit={visit} onSelect={openVisit} />
               ))}
+              {hasMore && (
+                <div className="col-span-full flex justify-center pt-2">
+                  <Button variant="outline" onClick={() => setSize(size + 1)} disabled={loadingMore}>
+                    {loadingMore && <Loader2 className="size-4 animate-spin" />}
+                    نمایش بیشتر ({toFa(totalCount - visits.length)} مورد دیگر)
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -455,7 +486,7 @@ function VisitCard({
                   key={po.id}
                   className="flex items-center justify-between gap-2 rounded-md bg-muted/20 px-2.5 py-1.5 text-sm"
                 >
-                  <span className="truncate">{po.product?.name ?? "کالا"}</span>
+                  <span className="truncate">{po.product?.name ?? po.title ?? "کالا"}</span>
                   <span className="shrink-0 text-muted-foreground">
                     {toFa(po.quantity)} عدد × {formatToman(po.total_price / po.quantity)}
                   </span>
@@ -474,5 +505,13 @@ function VisitCard({
         )}
       </div>
     </Card>
+  )
+}
+
+export default function HistoryPage() {
+  return (
+    <RequireAdmin>
+      <HistoryPageContent />
+    </RequireAdmin>
   )
 }

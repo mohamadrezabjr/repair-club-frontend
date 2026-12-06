@@ -2,13 +2,14 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { Loader2, Warehouse } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { useAuth } from "@/components/auth-provider"
+import { useAuth, NotAdminError } from "@/components/auth-provider"
+import { toEn } from "@/lib/format"
+import axios from "axios"
 
 export function LoginForm() {
   const { login } = useAuth()
@@ -32,11 +33,19 @@ export function LoginForm() {
 
     setLoading(true)
     try {
-      await login({ phone: phone.trim(), password })
+      await login({ phone: toEn(phone.trim()), password })
       toast.success("ورود موفقیت‌آمیز بود")
       router.push("/garage")
-    } catch {
-      toast.error("شماره تلفن یا رمز عبور اشتباه است")
+    } catch (err) {
+      if (err instanceof NotAdminError) {
+        toast.error("این حساب دسترسی مدیریت ندارد. با مدیر سیستم تماس بگیرید.")
+      } else if (axios.isAxiosError(err) && err.response?.status === 401) {
+        const detail = String(err.response.data?.detail ?? "")
+        // حساب درست است ولی نقش پنل ندارد (مثلاً مشتری)
+        toast.error(detail.includes("دسترسی") ? detail : "شماره تلفن یا رمز عبور اشتباه است")
+      } else {
+        toast.error("ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.")
+      }
     } finally {
       setLoading(false)
     }
@@ -106,13 +115,7 @@ export function LoginForm() {
         </form>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          حساب کاربری ندارید؟{" "}
-          <Link
-            href="/register"
-            className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
-          >
-            ثبت‌نام کنید
-          </Link>
+          حساب کاربری را مدیر سیستم برای شما می‌سازد.
         </p>
       </div>
     </div>
