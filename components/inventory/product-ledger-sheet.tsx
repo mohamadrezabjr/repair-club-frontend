@@ -16,6 +16,7 @@ import {
   PackagePlus,
   SlidersHorizontal,
   Tag,
+  Tags,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -79,6 +80,9 @@ export function ProductLedgerSheet({
               />
               <Button size="sm" variant="outline" className="h-9 gap-1" onClick={() => setAdjustOpen(true)}>
                 <SlidersHorizontal className="size-4" /> اصلاح موجودی
+              </Button>
+              <Button size="sm" variant="outline" className="h-9 gap-1" asChild>
+                <Link href={`/inventory/labels?ids=${p.id}`} target="_blank"><Tags className="size-4" /> برچسب</Link>
               </Button>
             </div>
           )}

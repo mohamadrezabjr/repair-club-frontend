@@ -148,6 +148,8 @@ export interface ServiceOrder {
   price: number
   status: ServiceOrderStatus
   staff: Staff[]
+  started_at?: string | null
+  finished_at?: string | null
   created_at: string
   updated_at: string
 }
@@ -170,6 +172,9 @@ export interface Visit {
 
   // ── فاکتور و پرداخت ──
   delivered_at: string | null
+  /** شروع تعمیر و آماده‌شدن (تابلوی تعمیرگاه) */
+  started_at?: string | null
+  ready_at?: string | null
   next_service_date: string | null
   discount: number
   tax_percent: number
@@ -687,4 +692,258 @@ export interface Paginated<T> {
   next: string | null
   previous: string | null
   results: T[]
+}
+
+// ─── تابلوی تعمیرگاه ─────────────────────────────────────────────────────────
+export interface BoardStaffLoad {
+  id: number
+  name: string
+  role: string | null
+  active_visits: number
+  pending: number
+  in_progress: number
+  done_today: number
+}
+
+export interface BoardStats {
+  staff: BoardStaffLoad[]
+  durations: { title: string; count: number; avg_minutes: number | null; max_minutes: number }[]
+  avg_wait_minutes: number | null
+  avg_repair_minutes: number | null
+  delivered_today: number
+  received_today: number
+}
+
+// ─── حقوق و دستمزد ───────────────────────────────────────────────────────────
+export type PayType = "monthly" | "daily" | "commission"
+export const PAY_TYPE_LABEL: Record<PayType, string> = {
+  monthly: "حقوق ماهانه",
+  daily: "روزمزد",
+  commission: "فقط کمیسیون",
+}
+
+export interface PayrollSettings {
+  commission_basis: "service_price" | "after_discount"
+  count_on: "service_date" | "delivered"
+  split_mode: "equal" | "full"
+  only_done_services: boolean
+  parts_commission_enabled: boolean
+  parts_commission_basis: "profit" | "sale"
+  working_days_per_month: number
+  monthly_hours: number
+  overtime_multiplier: string
+  deduct_absence: boolean
+  insurance_employee_percent: string
+  insurance_on_commission: boolean
+  tax_mode: "none" | "percent"
+  tax_percent: string
+  tax_exempt_amount: number
+  rounding: number
+  record_in_accounting: boolean
+  updated_at: string
+}
+
+export interface TitledAmount {
+  title: string
+  amount: number
+}
+
+export interface StaffPayProfile {
+  staff: number
+  staff_name: string
+  role: string | null
+  is_active: boolean
+  pay_type: PayType
+  base_salary: number
+  daily_wage: number
+  commission_percent: number
+  parts_commission_percent: string
+  allowances: TitledAmount[]
+  fixed_deductions: TitledAmount[]
+  insured: boolean
+  insurance_base: number | null
+  tax_exempt: boolean
+  bank_account: string
+  start_date: string | null
+  note: string
+  updated_at: string
+}
+
+export type PayItemKind = "advance" | "bonus" | "overtime" | "absence" | "workday" | "deduction" | "other_income"
+export const PAY_ITEM_LABEL: Record<PayItemKind, string> = {
+  advance: "مساعده",
+  bonus: "پاداش",
+  overtime: "اضافه‌کار",
+  absence: "غیبت",
+  workday: "روز کارکرد",
+  deduction: "کسورات / جریمه",
+  other_income: "سایر مزایا",
+}
+
+export interface PayItem {
+  id: number
+  staff: number
+  staff_name: string
+  kind: PayItemKind
+  kind_label: string
+  amount: number | null
+  quantity: string | null
+  date: string
+  note: string
+  payment_method: string
+  run: number | null
+  run_title: string | null
+  settled: boolean
+  created_at: string
+}
+
+export interface Loan {
+  id: number
+  staff: number
+  staff_name: string
+  amount: number
+  installment: number
+  date: string
+  first_installment_date: string | null
+  note: string
+  payment_method: string
+  repaid: number
+  remaining: number
+  repayments: { id: number; amount: number; date: string; note: string; run: number | null; run_title: string | null }[]
+  created_at: string
+}
+
+export interface PayLineEntry {
+  key: string
+  title: string
+  amount: number
+  detail: string
+}
+
+export interface PayCalc {
+  staff_id: number
+  staff_name: string
+  pay_type: PayType
+  earnings: PayLineEntry[]
+  deductions: PayLineEntry[]
+  gross: number
+  deductions_total: number
+  net: number
+  info: {
+    services_count: number
+    commission_base: number
+    parts_base: number
+    worked_days: number | null
+    absence_days: number
+    overtime_hours: number
+    bank_account?: string
+  }
+}
+
+export interface PayRunLine {
+  id: number
+  staff: number
+  staff_name: string
+  breakdown: { earnings: PayLineEntry[]; deductions: PayLineEntry[]; info: PayCalc["info"]; pay_type: PayType }
+  gross: number
+  deductions_total: number
+  net: number
+  paid: boolean
+  paid_at: string | null
+  payment_method: string
+}
+
+export type PayRunStatus = "draft" | "finalized" | "paid"
+export interface PayRun {
+  id: number
+  title: string
+  period_start: string
+  period_end: string
+  status: PayRunStatus
+  status_label: string
+  note: string
+  created_at: string
+  finalized_at: string | null
+  lines: PayRunLine[]
+  totals: { gross: number; deductions: number; net: number; paid: number; unpaid: number; staff_count: number }
+}
+
+// ─── مشتریان ─────────────────────────────────────────────────────────────────
+export type CustomerSegment = "vip" | "loyal" | "regular" | "new" | "at_risk" | "lost" | "no_visit"
+
+export interface CustomerRow {
+  id: string
+  phone: string
+  name: string
+  tags: string[]
+  sms_opt_out: boolean
+  has_notes: boolean
+  cars: { id: number; plate: string; model: string | null }[]
+  visit_count: number
+  total_spent: number
+  total_paid: number
+  balance: number
+  first_visit: string | null
+  last_visit: string | null
+  avg_interval_days: number | null
+  days_since_last: number | null
+  segment: CustomerSegment
+  segment_label: string
+}
+
+export interface CustomerListResponse {
+  count: number
+  page: number
+  results: CustomerRow[]
+  stats: {
+    total: number
+    segments: Partial<Record<CustomerSegment, number>>
+    active_90: number
+    with_debt: number
+    receivables: number
+    new_30: number
+    total_spent: number
+  }
+  tags: string[]
+  segment_labels: Record<CustomerSegment, string>
+}
+
+export interface CustomerVisitSummary {
+  id: number
+  created_at: string
+  status: VisitStatus
+  is_imported: boolean
+  invoice_number: number | null
+  car_id: number | null
+  plate: string
+  items: string[]
+  total_amount: number
+  paid_amount: number
+  balance: number
+  current_mileage: number | null
+}
+
+export interface CustomerDetail {
+  id: string
+  phone: string
+  first_name: string
+  last_name: string
+  notes: string
+  tags: string[]
+  sms_opt_out: boolean
+  date_joined: string
+  summary: CustomerRow | null
+  cars: Car[]
+  visits: CustomerVisitSummary[]
+  sms: { id: number; kind: string; message: string; status: string; created_at: string }[]
+}
+
+export interface SmsCampaignResult {
+  dry_run: boolean
+  recipients: number
+  skipped: number
+  sent: number
+  failed: number
+  sample: string | null
+  parts: number
 }

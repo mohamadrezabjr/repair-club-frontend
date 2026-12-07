@@ -12,8 +12,11 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   Car,
+  Banknote,
   ChevronLeft,
+  Contact,
   FileClock,
+  KanbanSquare,
   History,
   LayoutGrid,
   LogOut,
@@ -46,9 +49,12 @@ interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "پذیرش و خودروها", short: "گاراژ", href: "/garage", icon: Car, roles: SECTION_ROLES.garage, match: (p) => p === "/garage" || p.startsWith("/garage/cars") },
+  { label: "تابلوی تعمیرگاه", short: "تابلو", href: "/garage/board", icon: KanbanSquare, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/garage/board") },
   { label: "جستجوی ویزیت‌ها", short: "جستجو", href: "/garage/history", icon: Search, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/garage/history") },
   { label: "حسابداری", short: "حساب", href: "/accounting", icon: Wallet, roles: SECTION_ROLES.accounting, match: (p) => p.startsWith("/accounting") },
+  { label: "مشتریان", short: "مشتری", href: "/customers", icon: Contact, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/customers") },
   { label: "انبار و قطعات", short: "انبار", href: "/inventory", icon: Package, roles: SECTION_ROLES.inventory, match: (p) => p.startsWith("/inventory") },
+  { label: "حقوق و دستمزد", short: "حقوق", href: "/payroll", icon: Banknote, roles: SECTION_ROLES.accounting, match: (p) => p.startsWith("/payroll") },
   { label: "ورود سوابق قبلی", short: "سوابق", href: "/garage/import", icon: FileClock, roles: ["admin", "reception", "accountant"], match: (p) => p.startsWith("/garage/import") },
   { label: "سابقه‌ی تغییرات", short: "سابقه", href: "/audit", icon: History, roles: SECTION_ROLES.admin, match: (p) => p.startsWith("/audit") },
 ]

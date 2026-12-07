@@ -117,3 +117,16 @@ export function formatTomanShort(value: number): string {
   }
   return toFa(v.toString()) + " ت"
 }
+
+/** «۴۵ دقیقه»، «۲ ساعت و ۱۵ دقیقه»، «۳ روز و ۴ ساعت» */
+export function formatMinutes(min: number | null | undefined): string {
+  if (min == null) return "—"
+  const m = Math.max(0, Math.round(min))
+  if (m < 60) return `${toFa(m)} دقیقه`
+  const h = Math.floor(m / 60)
+  const rm = m % 60
+  if (h < 24) return rm ? `${toFa(h)} ساعت و ${toFa(rm)} دقیقه` : `${toFa(h)} ساعت`
+  const d = Math.floor(h / 24)
+  const rh = h % 24
+  return rh ? `${toFa(d)} روز و ${toFa(rh)} ساعت` : `${toFa(d)} روز`
+}

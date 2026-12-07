@@ -15,6 +15,8 @@ import {
   PackageX,
   Pencil,
   PiggyBank,
+  ScanLine,
+  Tags,
   Search,
   ShoppingCart,
   SlidersHorizontal,
@@ -38,7 +40,8 @@ import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { ProductLedgerSheet } from "@/components/inventory/product-ledger-sheet"
 import { StockAdjustDialog } from "@/components/inventory/stock-adjust-dialog"
 import { ProductImportDialog } from "@/components/inventory/product-import-dialog"
-import { downloadFromApi, fetchInventoryReport, fetchProducts } from "@/lib/api"
+import { BarcodeScanDialog } from "@/components/inventory/barcode-scan-dialog"
+import { downloadFromApi, fetchInventoryReport, fetchProducts, findProductByBarcode } from "@/lib/api"
 import { downloadText, toCsv } from "@/lib/csv"
 import { getApiErrorMessage } from "@/lib/errors"
 import { formatToman, toFa } from "@/lib/format"
@@ -59,6 +62,24 @@ export function InventoryDashboard() {
   const [adjustFor, setAdjustFor] = useState<Product | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
+
+  /** برچسب اسکن‌شده (دوربین یا بارکدخوان USB که کد را تایپ و Enter می‌زند) → کاردکس کالا */
+  async function openByBarcode(code: string) {
+    try {
+      const p = await findProductByBarcode(code)
+      if (p) {
+        setQuery("")
+        setTab("products")
+        setLedgerFor(p)
+      } else {
+        setQuery(code)
+        toast.error(`کالایی با برچسب «${code}» پیدا نشد`)
+      }
+    } catch (e) {
+      toast.error(getApiErrorMessage(e))
+    }
+  }
 
   const { data: report, mutate: mutateReport } = useSWR<InventoryReport | null>(
     ["inventory-report", slowDays],
@@ -152,6 +173,12 @@ export function InventoryDashboard() {
                     <MenuItem icon={<Download className="size-4" />} onClick={() => { setMoreOpen(false); exportProducts() }}>
                       خروجی اکسل همه‌ی کالاها
                     </MenuItem>
+                    <MenuItem icon={<Tags className="size-4" />} onClick={() => { setMoreOpen(false); window.open("/inventory/labels", "_blank") }}>
+                      چاپ برچسب کالاها
+                    </MenuItem>
+                    <MenuItem icon={<ScanLine className="size-4" />} onClick={() => { setMoreOpen(false); setScanOpen(true) }}>
+                      اسکن برچسب
+                    </MenuItem>
                   </div>
                 </>
               )}
@@ -212,9 +239,21 @@ export function InventoryDashboard() {
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="جستجو: نام، کد، محل، دسته…"
-                  className="h-10 pr-9"
+                  onKeyDown={(e) => {
+                    // بارکدخوان USB کد را تایپ می‌کند و Enter می‌زند
+                    if (e.key === "Enter" && query.trim()) openByBarcode(query.trim())
+                  }}
+                  placeholder="جستجو: نام، کد، محل، دسته… (یا اسکن برچسب)"
+                  className="h-10 pr-9 pl-11"
                 />
+                <button
+                  onClick={() => setScanOpen(true)}
+                  className="absolute left-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label="اسکن برچسب با دوربین"
+                  title="اسکن برچسب با دوربین"
+                >
+                  <ScanLine className="size-4" />
+                </button>
               </div>
               <div className="flex items-center gap-2 sm:hidden">{actions}</div>
             </div>
@@ -379,6 +418,7 @@ export function InventoryDashboard() {
         />
       )}
       <ProductImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={refresh} />
+      <BarcodeScanDialog open={scanOpen} onOpenChange={setScanOpen} onDetected={openByBarcode} />
     </div>
   )
 }

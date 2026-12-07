@@ -11,7 +11,10 @@ import {
   Car,
   ClipboardList,
   CornerDownLeft,
+  Contact,
   FileClock,
+  KanbanSquare,
+  Tags,
   HandCoins,
   History,
   LineChart,
@@ -56,6 +59,11 @@ const ACTIONS: Action[] = [
   { id: "restock", label: "ورود کالا به انبار", keywords: "ورود کالا خرید شارژ موجودی تامین", icon: PackagePlus, href: "/inventory", roles: ["admin"] },
   { id: "import-history", label: "ورود سوابق قبلی", hint: "سرویس‌های قدیمی با تاریخ خودشان (تکی یا از اکسل)", keywords: "ورود سوابق قبلی قدیمی اکسل دفتر import تاریخچه", icon: FileClock, href: "/garage/import", roles: ["admin", "reception", "accountant"] },
   { id: "buy-list", label: "لیست خرید انبار", hint: "کالاهای رو به اتمام", keywords: "لیست خرید سفارش کم موجودی تمام شده", icon: PackagePlus, href: "/inventory", roles: SECTION_ROLES.inventory },
+  { id: "board", label: "تابلوی تعمیرگاه", hint: "کدام خودرو دست کیست", keywords: "تابلو کانبان تعمیرکار سرویس کار مرحله board", icon: KanbanSquare, href: "/garage/board", roles: SECTION_ROLES.garage },
+  { id: "customers", label: "مشتریان", hint: "خرید، بدهی، آخرین مراجعه، پیامک", keywords: "مشتری مشتریان crm بدهکار پیامک وفادار", icon: Contact, href: "/customers", roles: SECTION_ROLES.garage },
+  { id: "payroll", label: "حقوق و دستمزد", hint: "فیش ماهانه، مساعده، وام", keywords: "حقوق دستمزد فیش مساعده وام کمیسیون اضافه کار", icon: Banknote, href: "/payroll", roles: SECTION_ROLES.accounting },
+  { id: "advance", label: "ثبت مساعده / کارکرد", keywords: "مساعده کارکرد غیبت اضافه کار پاداش", icon: Banknote, href: "/payroll?tab=items", roles: SECTION_ROLES.accounting },
+  { id: "labels", label: "چاپ برچسب کالا", keywords: "برچسب بارکد چاپ لیبل", icon: Tags, href: "/inventory/labels", roles: SECTION_ROLES.inventory },
   { id: "audit", label: "سابقه‌ی تغییرات", keywords: "سابقه لاگ تغییرات حذف", icon: History, href: "/audit", roles: ["admin"] },
 ]
 

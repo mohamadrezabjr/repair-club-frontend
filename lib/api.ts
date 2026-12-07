@@ -985,3 +985,150 @@ export async function fetchVisitsPage(params: {
   const { data } = await http.get<Paginated<Visit>>("garage/visits/", { params })
   return data
 }
+
+// ═══ تابلوی تعمیرگاه، حقوق و دستمزد، مشتریان، برچسب کالا ═════════════════════
+import type {
+  BoardStats,
+  CustomerDetail,
+  CustomerListResponse,
+  Loan,
+  PayCalc,
+  PayItem,
+  PayrollSettings,
+  PayRun,
+  PayRunLine,
+  SmsCampaignResult,
+  StaffPayProfile,
+} from "@/lib/types"
+
+export async function fetchBoardStats(): Promise<BoardStats> {
+  const { data } = await http.get<BoardStats>("garage/board/")
+  return data
+}
+
+export async function setServiceOrderStaff(orderId: number, staff: number[]): Promise<ServiceOrder> {
+  const { data } = await http.patch<ServiceOrder>(`garage/service_orders/${orderId}/`, { staff })
+  return data
+}
+
+// حقوق
+export async function fetchPayrollSettings(): Promise<PayrollSettings> {
+  return (await http.get<PayrollSettings>("payroll/settings/")).data
+}
+export async function updatePayrollSettings(body: Partial<PayrollSettings>): Promise<PayrollSettings> {
+  return (await http.patch<PayrollSettings>("payroll/settings/", body)).data
+}
+export async function fetchPayProfiles(): Promise<StaffPayProfile[]> {
+  return (await http.get<StaffPayProfile[]>("payroll/profiles/")).data
+}
+export async function updatePayProfile(staffId: number, body: Partial<StaffPayProfile>): Promise<StaffPayProfile> {
+  return (await http.patch<StaffPayProfile>(`payroll/profiles/${staffId}/`, body)).data
+}
+export async function fetchPayItems(params: { staff?: number; open?: boolean; date_from?: string; date_to?: string } = {}): Promise<PayItem[]> {
+  const { data } = await http.get<PayItem[]>("payroll/items/", {
+    params: { ...params, open: params.open ? 1 : undefined },
+  })
+  return data
+}
+export async function createPayItem(body: Partial<PayItem>): Promise<PayItem> {
+  return (await http.post<PayItem>("payroll/items/", body)).data
+}
+export async function deletePayItem(id: number): Promise<void> {
+  await http.delete(`payroll/items/${id}/`)
+}
+export async function fetchLoans(staff?: number): Promise<Loan[]> {
+  return (await http.get<Loan[]>("payroll/loans/", { params: { staff } })).data
+}
+export async function createLoan(body: Partial<Loan>): Promise<Loan> {
+  return (await http.post<Loan>("payroll/loans/", body)).data
+}
+export async function deleteLoan(id: number): Promise<void> {
+  await http.delete(`payroll/loans/${id}/`)
+}
+export async function repayLoan(id: number, body: { amount: number; date: string; payment_method?: string }): Promise<Loan> {
+  return (await http.post<Loan>(`payroll/loans/${id}/repay/`, body)).data
+}
+export async function fetchPayrollPreview(dateFrom: string, dateTo: string): Promise<{ rows: PayCalc[]; totals: Record<string, number> }> {
+  return (await http.get("payroll/preview/", { params: { date_from: dateFrom, date_to: dateTo } })).data
+}
+export async function fetchPayRuns(): Promise<PayRun[]> {
+  return (await http.get<PayRun[]>("payroll/runs/")).data
+}
+export async function fetchPayRun(id: number): Promise<PayRun> {
+  return (await http.get<PayRun>(`payroll/runs/${id}/`)).data
+}
+export async function createPayRun(body: { title: string; period_start: string; period_end: string; staff_ids?: number[] }): Promise<PayRun> {
+  return (await http.post<PayRun>("payroll/runs/", body)).data
+}
+export async function deletePayRun(id: number): Promise<void> {
+  await http.delete(`payroll/runs/${id}/`)
+}
+export async function payRunAction(
+  id: number,
+  action: "recalculate" | "finalize" | "reopen" | "pay" | "unpay",
+  body: { line_ids?: number[]; method?: string; paid_at?: string } = {},
+): Promise<PayRun> {
+  return (await http.post<PayRun>(`payroll/runs/${id}/${action}/`, body)).data
+}
+export async function fetchStaffPayLines(staff: number): Promise<(PayRunLine & { run: Pick<PayRun, "id" | "title" | "status" | "period_start" | "period_end"> })[]> {
+  return (await http.get("payroll/lines/", { params: { staff } })).data
+}
+
+// مشتریان
+export interface CustomerQuery {
+  q?: string
+  segment?: string
+  debt?: boolean
+  tag?: string
+  inactive_days?: number
+  ordering?: string
+  page?: number
+  page_size?: number
+}
+function customerParams(p: CustomerQuery) {
+  return {
+    q: p.q || undefined,
+    segment: p.segment || undefined,
+    debt: p.debt ? 1 : undefined,
+    tag: p.tag || undefined,
+    inactive_days: p.inactive_days || undefined,
+    ordering: p.ordering || undefined,
+    page: p.page,
+    page_size: p.page_size,
+  }
+}
+export async function fetchCustomers(p: CustomerQuery): Promise<CustomerListResponse> {
+  return (await http.get<CustomerListResponse>("garage/customers/", { params: customerParams(p) })).data
+}
+export async function fetchCustomer(id: string): Promise<CustomerDetail> {
+  return (await http.get<CustomerDetail>(`garage/customers/${id}/`)).data
+}
+export async function updateCustomer(
+  id: string,
+  body: Partial<Pick<CustomerDetail, "first_name" | "last_name" | "phone" | "notes" | "tags" | "sms_opt_out">>,
+): Promise<CustomerDetail> {
+  return (await http.patch<CustomerDetail>(`garage/customers/${id}/`, body)).data
+}
+export async function exportCustomersCsv(p: CustomerQuery): Promise<void> {
+  const { data } = await http.get<Blob>("garage/customers/export/", { params: customerParams(p), responseType: "blob" })
+  const url = URL.createObjectURL(data)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = "customers.csv"
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+export async function sendSmsCampaign(body: {
+  message: string
+  dry_run: boolean
+  user_ids?: string[]
+  filters?: Record<string, unknown>
+}): Promise<SmsCampaignResult> {
+  return (await http.post<SmsCampaignResult>("notifications/campaign/", body)).data
+}
+
+// برچسب کالا
+export async function findProductByBarcode(code: string): Promise<Product | null> {
+  const { data } = await http.get<Product[]>("inventory/products/", { params: { barcode: code } })
+  return data[0] ?? null
+}
