@@ -81,6 +81,33 @@
   --sidebar-accent-foreground: oklch(0.22 0.015 250);
   --sidebar-border: oklch(0.88 0.008 250);
   --sidebar-ring: oklch(0.48 0.17 260);
+
+  /* ── رنگ‌های نمودار (پالت اعتبارسنجی‌شده برای کوررنگی، سطح روشن #fff) ── */
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --viz-3: #1baf7a;
+  --viz-4: #eda100;
+  --viz-5: #e87ba4;
+  --viz-6: #008300;
+  --viz-neg: #e34948;
+  /* ترتیبی (سن بدهی): روشن → تیره */
+  --viz-ord-1: #86b6ef;
+  --viz-ord-2: #3987e5;
+  --viz-ord-3: #1c5cab;
+  --viz-ord-4: #0d366b;
+  /* پیوسته (نقشه‌ی شلوغی): نزدیک صفر محو در سطح */
+  --viz-seq-0: #f2f7fd;
+  --viz-seq-1: #cde2fb;
+  --viz-seq-2: #9ec5f4;
+  --viz-seq-3: #6da7ec;
+  --viz-seq-4: #3987e5;
+  --viz-seq-5: #256abf;
+  --viz-seq-6: #184f95;
+  --viz-grid: #e7e8ea;
+  --viz-axis: #c9cbcf;
+  --viz-ink-muted: #6b6f76;
+  --viz-hover: rgba(11, 11, 11, 0.05);
+  --success-ink: #006300;
 }
 
 .dark {
@@ -115,6 +142,31 @@
   --sidebar-accent-foreground: oklch(0.96 0.005 240);
   --sidebar-border: oklch(1 0 0 / 12%);
   --sidebar-ring: oklch(0.72 0.17 55);
+
+  /* ── رنگ‌های نمودار در حالت تیره (مقادیر جدا، اعتبارسنجی‌شده روی #181c20) ── */
+  --viz-1: #3987e5;
+  --viz-2: #d95926;
+  --viz-3: #199e70;
+  --viz-4: #c98500;
+  --viz-5: #d55181;
+  --viz-6: #0ca30c;
+  --viz-neg: #e66767;
+  --viz-ord-1: #184f95;
+  --viz-ord-2: #2a78d6;
+  --viz-ord-3: #6da7ec;
+  --viz-ord-4: #b7d3f6;
+  --viz-seq-0: #1f252b;
+  --viz-seq-1: #0d366b;
+  --viz-seq-2: #184f95;
+  --viz-seq-3: #256abf;
+  --viz-seq-4: #3987e5;
+  --viz-seq-5: #6da7ec;
+  --viz-seq-6: #b7d3f6;
+  --viz-grid: #2a3036;
+  --viz-axis: #3b4249;
+  --viz-ink-muted: #9aa0a6;
+  --viz-hover: rgba(255, 255, 255, 0.06);
+  --success-ink: #0ca30c;
 }
 
 @layer base {

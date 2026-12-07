@@ -7,6 +7,9 @@ import {
   AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
+  ArrowUp,
+  ArrowDown,
+  Minus,
   Download,
   HandCoins,
   Banknote,
@@ -36,6 +39,11 @@ import { DebtorsPanel } from "@/components/accounting/debtors-panel"
 import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { ReportsPanel } from "@/components/accounting/reports-panel"
 import { DailyCashPanel } from "@/components/accounting/daily-cash-panel"
+import { DailySalesChart } from "@/components/accounting/charts/daily-sales-chart"
+import { ChequeWeeksChart } from "@/components/accounting/charts/cheque-weeks-chart"
+import { DebtAgingChart } from "@/components/accounting/charts/insight-charts"
+import { SegmentedBar, SERIES } from "@/components/accounting/charts/viz"
+import { fetchChartData, fetchTrend } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
 import {
   deleteCheque,
@@ -106,6 +114,18 @@ export function AccountingDashboard() {
     () => fetchDueSoonCheques(7),
     { revalidateOnFocus: false },
   )
+  // مقایسه با ماه قبل و همین ماه در سال گذشته
+  const compareRanges = useMemo(() => {
+    const prev = shiftMonth(month.jy, month.jm, -1)
+    return [jalaliMonthRangeIso(prev.jy, prev.jm), jalaliMonthRangeIso(month.jy - 1, month.jm)]
+  }, [month])
+  const { data: compare } = useSWR(["accounting-compare", range.from], () => fetchTrend(compareRanges), { revalidateOnFocus: false })
+  const { data: charts, mutate: mutateCharts } = useSWR(["accounting-charts", range.from, range.to], () => fetchChartData(range.from, range.to), {
+    revalidateOnFocus: false,
+  })
+  const salesNow = (summary?.income.total ?? 0) - (summary?.income.tax ?? 0)
+  const prevPoint = compare?.[0]
+  const lastYearPoint = compare?.[1]
   const [tab, setTab] = useState("overview")
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab")
@@ -229,7 +249,8 @@ export function AccountingDashboard() {
           </TabsList>
 
           <TabsContent value="debtors" className="pt-4">
-            <DebtorsPanel onChanged={refreshAll} />
+            {charts && <div className="mb-4"><DebtAgingChart aging={charts.aging} /></div>}
+            <DebtorsPanel onChanged={() => { refreshAll(); mutateCharts() }} />
           </TabsContent>
           <TabsContent value="reports" className="pt-4">
             <ReportsPanel month={month} range={range} />
@@ -249,6 +270,10 @@ export function AccountingDashboard() {
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               <SummaryCard
                 label="سود خالص"
+                deltas={[
+                  { vs: "ماه قبل", now: summary?.profit ?? 0, then: prevPoint?.profit },
+                  { vs: "پارسال", now: summary?.profit ?? 0, then: lastYearPoint?.profit },
+                ]}
                 value={summary?.profit ?? 0}
                 icon={<TrendingUp className="size-5" />}
                 tone={(summary?.profit ?? 0) >= 0 ? "profit" : "loss"}
@@ -256,12 +281,17 @@ export function AccountingDashboard() {
               />
               <SummaryCard
                 label="فروش ماه (بدون مالیات)"
-                value={(summary?.income.total ?? 0) - (summary?.income.tax ?? 0)}
+                deltas={[
+                  { vs: "ماه قبل", now: salesNow, then: prevPoint?.income },
+                  { vs: "پارسال", now: salesNow, then: lastYearPoint?.income },
+                ]}
+                value={salesNow}
                 icon={<ArrowUpCircle className="size-5" />}
                 tone="income"
               />
               <SummaryCard
                 label="هزینه ماه"
+                deltas={[{ vs: "ماه قبل", now: summary?.expense.total ?? 0, then: prevPoint?.expense, upIsBad: true }]}
                 value={summary?.expense.total ?? 0}
                 icon={<ArrowDownCircle className="size-5" />}
                 tone="expense"
@@ -318,6 +348,8 @@ export function AccountingDashboard() {
               />
             </div>
 
+            {charts && <DailySalesChart daily={charts.daily} monthLabel={jalaliMonthLabel(month.jy, month.jm)} />}
+
             {/* جریان نقدی */}
             {summary && (
               <Card className="gap-0 p-5">
@@ -346,6 +378,7 @@ export function AccountingDashboard() {
                 <Banknote className="size-4 text-primary" />
                 چک‌ها
               </h2>
+              {charts && <div className="mb-4"><ChequeWeeksChart cheques={charts.cheques} /></div>}
 
               {/* آمار سریع چک */}
               <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -459,12 +492,14 @@ function SummaryCard({
   icon,
   tone,
   emphasis,
+  deltas,
 }: {
   label: string
   value: number
   icon: React.ReactNode
   tone: "profit" | "loss" | "income" | "expense"
   emphasis?: boolean
+  deltas?: { vs: string; now: number; then?: number; upIsBad?: boolean }[]
 }) {
   return (
     <Card className={`h-full gap-0 p-3.5 sm:p-5 ${emphasis ? TONE_STYLE[tone] : ""}`}>
@@ -472,8 +507,29 @@ function SummaryCard({
         <p className={`text-xs leading-snug sm:text-sm ${emphasis ? "font-medium" : "text-muted-foreground"}`}>{label}</p>
         <span className={`shrink-0 ${emphasis ? "" : TONE_STYLE[tone].split(" ").pop()}`}>{icon}</span>
       </div>
-      <p className="mt-2 text-base font-bold tabular-nums tracking-tight sm:text-2xl">{formatToman(value)}</p>
+      <p className="mt-2 text-base font-bold tabular-nums tracking-tight sm:text-2xl">{value < 0 ? `− ${formatToman(-value)}` : formatToman(value)}</p>
+      {deltas && deltas.length > 0 && (
+        <div className="mt-1.5 space-y-0.5">{deltas.map((d) => <Delta key={d.vs} {...d} />)}</div>
+      )}
     </Card>
+  )
+}
+
+/** تغییر نسبت به یک دوره: فلش + درصد + متن (رنگ تنها معنا را نمی‌رساند) */
+function Delta({ vs, now, then, upIsBad }: { vs: string; now: number; then?: number; upIsBad?: boolean }) {
+  if (then == null) return null
+  if (then === 0 && now === 0) return null
+  const up = now >= then
+  // وقتی علامت عوض می‌شود (سود → زیان) درصد گمراه‌کننده است
+  const signFlip = (then > 0 && now < 0) || (then < 0 && now > 0)
+  const pct = then !== 0 && !signFlip ? Math.round(((now - then) / Math.abs(then)) * 100) : null
+  const good = up !== !!upIsBad
+  return (
+    <p className={`flex items-center gap-1 text-[11px] ${now === then ? "text-muted-foreground" : good ? "text-[var(--success-ink)]" : "text-destructive"}`}>
+      {now === then ? <Minus className="size-3" /> : up ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+      {pct != null ? <span className="tabular-nums">{toFa(Math.abs(pct))}٪</span> : then === 0 ? <span>جدید</span> : null}
+      <span className="text-muted-foreground">{up ? "بیشتر" : "کمتر"} از {vs}</span>
+    </p>
   )
 }
 
@@ -494,29 +550,37 @@ function BreakdownCard({
   tone: "income" | "expense"
   note?: string
 }) {
-  const barColor = tone === "income" ? "bg-chart-2" : "bg-chart-5"
+  void tone
+  // حداکثر ۶ بخش (پالت اعتبارسنجی‌شده)؛ بقیه در «سایر»
+  const positive = rows.filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount)
+  const shown = positive.length > 6
+    ? [...positive.slice(0, 5), { label: "سایر", amount: positive.slice(5).reduce((s, r) => s + r.amount, 0) }]
+    : positive
+  const parts = shown.map((r, i) => ({ label: r.label, value: r.amount, color: SERIES[i] }))
   return (
     <Card className="gap-0 p-5">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-sm font-semibold">{icon}{title}</h3>
         <span className="text-sm font-bold">{formatToman(total)}</span>
       </div>
+      {parts.length > 1 && <div className="mb-4"><SegmentedBar parts={parts} /></div>}
       <div className="space-y-3">
-        {rows.filter((r) => r.amount > 0).length === 0 ? (
+        {parts.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">موردی ثبت نشده است.</p>
         ) : (
-          rows
-            .filter((r) => r.amount > 0)
-            .map((row, i) => {
-              const pct = total > 0 ? Math.round((row.amount / total) * 100) : 0
+          parts.map((part, i) => {
+              const sum = parts.reduce((s, x) => s + x.value, 0)
+              const pct = sum > 0 ? Math.round((part.value / sum) * 100) : 0
               return (
                 <div key={i} className="space-y-1">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">{row.label}</span>
-                    <span className="font-medium">{formatToman(row.amount)}</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                      <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: part.color }} />
+                      <span className="truncate">{part.label}</span>
+                    </span>
+                    <span className="shrink-0 font-medium tabular-nums">
+                      {formatToman(part.value)} <span className="text-xs font-normal text-muted-foreground">({toFa(pct)}٪)</span>
+                    </span>
                   </div>
                 </div>
               )

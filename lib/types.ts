@@ -947,3 +947,18 @@ export interface SmsCampaignResult {
   sample: string | null
   parts: number
 }
+
+// ─── داده‌ی نمودارهای حسابداری ───────────────────────────────────────────────
+export interface ChartData {
+  date_from: string
+  date_to: string
+  daily: { date: string; sales: number; visits: number; received: number }[]
+  heatmap: { days: number; weekdays: string[]; hours: number[]; grid: number[][]; weekday_totals: number[] }
+  aging: { label: string; min: number; max: number | null; amount: number; count: number }[]
+  cheques: {
+    weeks: { start: string; end: string; received: number; issued: number; received_count: number; issued_count: number }[]
+    overdue: { received: number; issued: number; received_count: number; issued_count: number }
+  }
+  by_model: { name: string; revenue: number; cost: number; profit: number; visits: number }[]
+  by_segment: { segment: CustomerSegment; label: string; revenue: number; visits: number }[]
+}

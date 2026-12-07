@@ -1132,3 +1132,8 @@ export async function findProductByBarcode(code: string): Promise<Product | null
   const { data } = await http.get<Product[]>("inventory/products/", { params: { barcode: code } })
   return data[0] ?? null
 }
+
+import type { ChartData } from "@/lib/types"
+export async function fetchChartData(dateFrom: string, dateTo: string): Promise<ChartData> {
+  return (await http.get<ChartData>("accounting/reports/charts/", { params: { date_from: dateFrom, date_to: dateTo } })).data
+}
