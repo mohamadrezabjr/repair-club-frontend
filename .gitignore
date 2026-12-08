@@ -23,3 +23,5 @@ public/__plate-samples/
 /.next-lab/
 # موتور WASM مدل پلاک؛ با npm install از node_modules کپی می‌شود
 public/ort/
+# Next.js این فایل را خودکار می‌سازد (توصیه‌ی خود Next: در گیت نباشد)
+next-env.d.ts
