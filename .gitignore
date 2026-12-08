@@ -16,3 +16,10 @@ node_modules
 .env
 .idea/
 package-lock.json
+# گواهی HTTPS محلی برای تست با گوشی
+certificates/
+# عکس‌های آزمایشی پلاک (فقط محلی)
+public/__plate-samples/
+/.next-lab/
+# موتور WASM مدل پلاک؛ با npm install از node_modules کپی می‌شود
+public/ort/

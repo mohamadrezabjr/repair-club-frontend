@@ -48,11 +48,14 @@ export class PlateConsensus {
       const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]
       winners.push(best ? best[0] : "")
       const supporters = best ? this.reads.filter((r) => r.chars[pos]?.value === best[0]).length : 0
-      agreement.push(best && total ? Math.min(best[1] / total, supporters / this.minVotes) : 0)
+      const need = this.reads.every((r) => "plateBox" in r) ? Math.min(2, this.minVotes) : this.minVotes
+      agreement.push(best && total ? Math.min(best[1] / total, supporters / need) : 0)
     }
+    // مدل آموزش‌دیده خیلی دقیق‌تر از روش الگوست؛ دو فریمِ هم‌نظر کافی است
+    const minVotes = this.reads.length && this.reads.every((r) => "plateBox" in r) ? Math.min(2, this.minVotes) : this.minVotes
     const ok = (pos: number) => {
       const supporters = this.reads.filter((r) => r.chars[pos]?.value === winners[pos]).length
-      return !!winners[pos] && supporters >= this.minVotes && agreement[pos] >= this.minShare
+      return !!winners[pos] && supporters >= minVotes && agreement[pos] >= this.minShare
     }
     const mainStable = [0, 1, 3, 4, 5].every(ok)
     return {

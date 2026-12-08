@@ -7,9 +7,10 @@
  * نور ناهمگون، فشرده‌سازی JPEG) اعمال می‌کند و دقت تشخیص را گزارش می‌دهد.
  */
 import { notFound } from "next/navigation"
-import { useRef, useState } from "react"
+import { useRef, useState , useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { recognizePlate, learnFromRead, clearLearned, learnedCount } from "@/lib/plate/recognizer"
+import { recognizePlate, learnFromRead, clearLearned, learnedCount, loadTemplates, classifyFeature } from "@/lib/plate/recognizer"
+import { readPlate, recognizePhoto } from "@/lib/plate/photo"
 import { LETTER_CLASSES } from "@/lib/plate/recognizer"
 
 const FA = "۰۱۲۳۴۵۶۷۸۹"
@@ -249,6 +250,88 @@ async function makeScene(plate: HTMLCanvasElement, hard: boolean): Promise<HTMLC
 }
 
 export default function PlateLab() {
+  // آزمایش روی عکس‌های واقعی از کنسول/ابزار: window.__plateLab.run(url)
+  useEffect(() => {
+    ;(window as unknown as { __plateLab: unknown }).__plateLab = {
+      async run(url: string) {
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const i = new Image()
+          i.onload = () => res(i)
+          i.onerror = rej
+          i.src = url
+        })
+        const c = document.createElement("canvas")
+        c.width = img.naturalWidth
+        c.height = img.naturalHeight
+        c.getContext("2d")!.drawImage(img, 0, 0)
+        const dbg = document.createElement("canvas")
+        const { read, roi } = await recognizePhoto(c, { debugCanvas: dbg })
+        return {
+          roi,
+          engine: read && "plateBox" in read ? "model" : read ? "template" : null,
+          plateBox: read && "plateBox" in read ? Object.values((read as unknown as { plateBox: Record<string, number> }).plateBox).map(Math.round).join(",") : null,
+          size: `${img.naturalWidth}x${img.naturalHeight}`,
+          plate: read?.plate,
+          complete: read?.complete,
+          kind: read?.kind,
+          confidence: read && +read.confidence.toFixed(2),
+          chars: read?.chars.map((ch) => `${ch.value}:${ch.score.toFixed(2)}/${ch.margin.toFixed(2)}`),
+          debug: dbg.width ? dbg.toDataURL("image/png") : null,
+        }
+      },
+      /** همان مسیر اسکن زنده (مسیر سریع، بدون روش قبلی) روی کل عکس به‌عنوان کادر راهنما */
+      async runLive(url: string) {
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url
+        })
+        const c = document.createElement("canvas")
+        c.width = img.naturalWidth; c.height = img.naturalHeight
+        c.getContext("2d")!.drawImage(img, 0, 0)
+        const t0 = performance.now()
+        const r = await readPlate(c, { x: 0, y: 0, w: c.width, h: c.height }, { live: true })
+        return { plate: r?.plate, ms: Math.round(performance.now() - t0), complete: r?.complete }
+      },
+      /** سرعت اجرای یک مدل ONNX در مرورگر (میانگین n اجرا، بعد از یک اجرای گرم‌کردن) */
+      async bench(url: string, size: number, n = 5, threads = 1) {
+        const ort = await import("onnxruntime-web/wasm")
+        ort.env.wasm.wasmPaths = "/ort/"
+        ort.env.wasm.numThreads = threads
+        const t0 = performance.now()
+        const sess = await ort.InferenceSession.create(url, { executionProviders: ["wasm"], graphOptimizationLevel: "all" })
+        const load = performance.now() - t0
+        const input = new ort.Tensor("float32", new Float32Array(3 * size * size).fill(0.5), [1, 3, size, size])
+        await sess.run({ [sess.inputNames[0]]: input })
+        const t1 = performance.now()
+        for (let i = 0; i < n; i++) await sess.run({ [sess.inputNames[0]]: input })
+        return { url, loadMs: Math.round(load), runMs: Math.round((performance.now() - t1) / n), threads: ort.env.wasm.numThreads }
+      },
+      /** رتبه‌بندی کلاس‌های حرف برای این عکس (جدا: الگوی واقعی / فونت / یادگرفته) */
+      async letterRank(url: string) {
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url
+        })
+        const c = document.createElement("canvas")
+        c.width = img.naturalWidth; c.height = img.naturalHeight
+        c.getContext("2d")!.drawImage(img, 0, 0)
+        const { read } = await recognizePhoto(c)
+        const f = read?.features[2]
+        if (!f) return null
+        const t = await loadTemplates()
+        const rank = (pool: typeof t.letters) => {
+          const classes = [...new Set(pool.map((x) => x.cls))]
+          return classes
+            .map((cls) => [cls, +classifyFeature(f, pool.filter((x) => x.cls === cls)).score.toFixed(3)] as const)
+            .sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x.join(":")).join("  ")
+        }
+        return {
+          aspect: +f.aspect.toFixed(2),
+          real: rank(t.letters.filter((x) => x.weight == null)),
+          font: rank(t.letters.filter((x) => x.weight != null)),
+          learned: learnedCount(),
+        }
+      },
+    }
+  }, [])
   if (process.env.NODE_ENV === "production") notFound()
   const [samples, setSamples] = useState<Sample[]>([])
   const [running, setRunning] = useState(false)

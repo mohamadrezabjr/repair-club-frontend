@@ -19,7 +19,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { LicensePlate } from "@/components/license-plate"
 import { http } from "@/lib/http"
 import { PlateConsensus } from "@/lib/plate/consensus"
-import { learnFromRead, loadTemplates, PLATE_KIND_LABEL, recognizePlate, type CharRead, type PlateRead } from "@/lib/plate/recognizer"
+import { learnFromRead, loadTemplates, PLATE_KIND_LABEL, type CharRead, type PlateRead } from "@/lib/plate/recognizer"
+import { readPlate, recognizePhoto } from "@/lib/plate/photo"
+import { loadPlateModel } from "@/lib/plate/model"
 import { toFa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Plate } from "@/lib/types"
@@ -180,11 +182,19 @@ export function PlateScanner({
       stopCamera()
       return
     }
-    // ساخت الگوها همزمان با روشن شدن دوربین
-    loadTemplates().catch(() => {})
+    // اول دوربین (درخواست اجازه بی‌درنگ)؛ کارهای سنگین بعد از روشن شدن دوربین، تا باز شدنش کند نشود
+    let warm: ReturnType<typeof setTimeout> | null = null
+    startCamera().finally(() => {
+      warm = setTimeout(() => {
+        // مدل آموزش‌دیده؛ اگر در دسترس نبود، الگوهای روش قبلی (تکه‌تکه و بدون قفل کردن صفحه)
+        loadPlateModel().then((m) => { if (!m) loadTemplates().catch(() => {}) }).catch(() => {})
+      }, 150)
+    })
     http.get<{ enabled: boolean }>("garage/plate-recognize/").then((r) => setServerEnabled(r.data.enabled)).catch(() => {})
-    startCamera()
-    return stopCamera
+    return () => {
+      if (warm) clearTimeout(warm)
+      stopCamera()
+    }
   }, [open, startCamera, stopCamera])
 
   // ── ناحیه‌ی کادر راهنما در مختصات ویدیو (با در نظر گرفتن object-cover) ──
@@ -220,7 +230,7 @@ export function PlateScanner({
       if (video && roi && !busyRef.current && video.readyState >= 2) {
         busyRef.current = true
         try {
-          const read = await recognizePlate(video, { roi })
+          const read = await readPlate(video, roi, { live: true })
           if (read?.complete) {
             lastReadRef.current = read
             setKind(PLATE_KIND_LABEL[read.kind] ?? "")
@@ -309,20 +319,8 @@ export function PlateScanner({
     setPhase("starting")
     try {
       const bmp = await createImageBitmap(file)
-      // پلاک ممکن است هر جای عکس باشد: کل تصویر + چند نوار افقی را امتحان می‌کنیم
-      const W = bmp.width, H = bmp.height
-      const rois = [
-        { x: 0, y: 0, w: W, h: H },
-        { x: 0, y: H * 0.25, w: W, h: H * 0.5 },
-        { x: 0, y: H * 0.45, w: W, h: H * 0.5 },
-        { x: 0, y: H * 0.05, w: W, h: H * 0.5 },
-        { x: W * 0.1, y: H * 0.35, w: W * 0.8, h: H * 0.3 },
-      ]
-      let best: PlateRead | null = null
-      for (const roi of rois) {
-        const r = await recognizePlate(bmp, { roi })
-        if (r && (!best || (r.complete ? 1 : 0) + r.confidence > (best.complete ? 1 : 0) + best.confidence)) best = r
-      }
+      // پلاک ممکن است هر جای عکس باشد: کل تصویر + چند نوار افقی (lib/plate/photo.ts)
+      const { read: best } = await recognizePhoto(bmp)
       bmp.close?.()
       if (best && best.plate.twoDigits.length === 2) {
         lastReadRef.current = best

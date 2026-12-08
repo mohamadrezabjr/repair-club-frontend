@@ -309,7 +309,21 @@ function appFontFamily(): string {
 }
 
 /** ساخت الگوها از فونت‌های موجود (یک‌بار؛ حدود چند ده میلی‌ثانیه) */
-export async function loadTemplates(): Promise<{ digits: Template[]; letters: Template[] }> {
+let templateLoading: Promise<{ digits: Template[]; letters: Template[] }> | null = null
+
+/**
+ * الگوها یک‌بار ساخته می‌شوند؛ فراخوانی‌های هم‌زمان منتظر همان ساخت می‌مانند (نه چند ساختِ موازی).
+ * ساخت تکه‌تکه است و بین هر فونت به مرورگر فرصت می‌دهد تا صفحه (و باز شدن دوربین) قفل نشود.
+ */
+export function loadTemplates(): Promise<{ digits: Template[]; letters: Template[] }> {
+  if (templateCache) return Promise.resolve(templateCache)
+  templateLoading ??= buildTemplates().finally(() => { templateLoading = null })
+  return templateLoading
+}
+
+const yieldToBrowser = () => new Promise<void>((r) => setTimeout(r, 0))
+
+async function buildTemplates(): Promise<{ digits: Template[]; letters: Template[] }> {
   if (templateCache) return templateCache
   try {
     await document.fonts?.ready
@@ -324,10 +338,11 @@ export async function loadTemplates(): Promise<{ digits: Template[]; letters: Te
   // تنوع هندسی: پهن/باریک و چرخش جزئی (مثل عکسِ کمی کج)
   const augs = [{}, { sx: 0.85 }, { sx: 1.18 }]
 
-  const build = (classes: string[], text: (c: string) => string): Template[] => {
+  const build = async (classes: string[], text: (c: string) => string): Promise<Template[]> => {
     const out: Template[] = []
     const seen = new Set<string>()
     for (const font of fonts) {
+      await yieldToBrowser()
       // اگر فونت این حروف را ندارد (مربع خالی)، همه‌ی کاراکترها یکسان رندر می‌شوند → رد
       const probeA = renderTemplate(text(classes[1]), font, 0)
       const probeB = renderTemplate(text(classes[classes.length - 1]), font, 0)
@@ -351,8 +366,8 @@ export async function loadTemplates(): Promise<{ digits: Template[]; letters: Te
     return out
   }
 
-  const fontDigits = build(DIGIT_CLASSES, (d) => FA_DIGITS[Number(d)]).map((t) => ({ ...t, weight: 0.97 }))
-  const fontLetters = build(LETTER_CLASSES, (l) => l).map((t) => ({ ...t, weight: 0.97 }))
+  const fontDigits = (await build(DIGIT_CLASSES, (d) => FA_DIGITS[Number(d)])).map((t) => ({ ...t, weight: 0.97 }))
+  const fontLetters = (await build(LETTER_CLASSES, (l) => l)).map((t) => ({ ...t, weight: 0.97 }))
 
   // الگوهای واقعی از حروف پلاک‌های ایران (دیتاست Iranis) — با import پویا تا فقط
   // وقتی اسکنر باز می‌شود بارگذاری شود. حروفی که در دیتاست نیست از فونت می‌آیند.
@@ -399,7 +414,9 @@ async function loadRealTemplates(): Promise<Template[]> {
 // همه‌ی پلاک‌های ایران یک فونت استاندارد دارند؛ با هر پلاکی که کاربر تأیید می‌کند،
 // تصویر واقعی کاراکترها به‌عنوان الگو (روی همین دستگاه) ذخیره می‌شود و دقت بالا می‌رود.
 
-const LEARN_KEY = "plate-learned-v1"
+// v2: داده‌های v1 ممکن است با برش‌های اشتباه آلوده شده باشند (یادگیری از اصلاحِ کاراکترهای جابه‌جا)؛
+// با تغییر کلید، همه‌ی دستگاه‌ها از نو و تمیز شروع می‌کنند.
+const LEARN_KEY = "plate-learned-v2"
 const LEARN_PER_CLASS = 12
 let learned: Template[] | null = null
 
@@ -439,10 +456,17 @@ export function learnFromRead(read: PlateRead, confirmed: Plate) {
     confirmed.region[0], confirmed.region[1],
   ]
   const store = loadLearned()
+  // اگر بیشتر کاراکترها درست خوانده شده‌اند، برش‌ها سالم است و اصلاحِ کاربر قابل‌اعتماد است.
+  // وگرنه (مثلاً حرف و رقم کنارش یکی شده و بقیه جابه‌جا شده‌اند) اصلاح‌ها برچسب را روی تکه‌ی اشتباه
+  // می‌گذارند؛ آن‌وقت فقط کاراکترهایی که درست خوانده شده بودند تقویت می‌شوند.
+  const matched = labels.filter((cls, i) => cls && read.chars[i]?.value === cls).length
+  const segmentationSound = matched >= 6
   labels.forEach((cls, i) => {
     const f = read.features[i]
     if (!cls || !f || cls === "0") return // صفر با قاعده‌ی اندازه تشخیص داده می‌شود
-    store.push({ cls, ...f, weight: 1.06 })
+    if (!segmentationSound && read.chars[i]?.value !== cls) return
+    // هم‌وزن الگوهای واقعی؛ وزن بیشتر باعث می‌شد یک یادگیری اشتباه بر الگوهای واقعی غلبه کند
+    store.push({ cls, ...f, weight: 1.0 })
     const same = store.filter((t) => t.cls === cls)
     if (same.length > LEARN_PER_CLASS) store.splice(store.indexOf(same[0]), 1)
   })
@@ -793,7 +817,11 @@ function cleanRegion(mask: Uint8Array, W: number, region: Box): { mask: Uint8Arr
   const sub = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sub[y * w + x] = mask[(region.y0 + y) * W + region.x0 + x]
   const { boxes, labels } = components(sub, w, h, 1)
-  const real = boxes.map((b, i) => ({ b, i })).filter(({ b }) => b.n > 0)
+  // خط‌های قاب پلاک (بالا/پایین ناحیه، صاف و کم‌ارتفاع) جزو حرف نیستند؛ اگر بمانند حرفِ پهن
+  // و کوتاهی مثل «ب» بلند و باریک دیده می‌شود (و چون بزرگ‌ترین مؤلفه‌اند، نقطه‌ها هم حذف می‌شوند).
+  const isFrameLine = (b: Box) =>
+    (b.y0 <= 1 || b.y1 >= h - 2) && bh(b) < h * 0.2 && bw(b) > Math.max(3, bh(b) * 2.5)
+  const real = boxes.map((b, i) => ({ b, i })).filter(({ b }) => b.n > 0 && !isFrameLine(b))
   if (!real.length) return null
   const maxN = Math.max(...real.map(({ b }) => b.n))
   const keepIds = new Set(real.filter(({ b }) => b.n >= maxN * 0.08).map(({ i }) => i))
