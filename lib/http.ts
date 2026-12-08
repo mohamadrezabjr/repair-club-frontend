@@ -10,6 +10,7 @@
 
 import axios, { type AxiosRequestConfig } from "axios"
 import Cookies from "js-cookie"
+import { mutate as revalidateSWR } from "swr"
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/"
 
@@ -49,8 +50,39 @@ function processQueue(error: unknown, token: string | null) {
   failedQueue = []
 }
 
+/**
+ * بعد از هر تغییر موفق (ثبت، ویرایش، حذف، پرداخت) همه‌ی داده‌های روی صفحه دوباره خوانده شوند؛
+ * مثلاً پرداخت در «بدهکاران» فوراً خلاصه‌ی حسابداری، نمودارها و فهرست مشتریان را هم به‌روز می‌کند.
+ * چند درخواست پشت‌سرهم (مثل ورود گروهی) یک بار به‌روزرسانی می‌دهند. صفحه‌هایی که الان باز نیستند
+ * هنگام ورود دوباره خودشان تازه می‌شوند.
+ */
+const WRITE_METHODS = new Set(["post", "put", "patch", "delete"])
+// پیش‌نمایش‌ها چیزی را تغییر نمی‌دهند
+const NO_INVALIDATE = [/auth\/(login|refresh)\//]
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleRefreshAll(config: AxiosRequestConfig) {
+  if (typeof window === "undefined") return
+  const method = (config.method ?? "get").toLowerCase()
+  if (!WRITE_METHODS.has(method)) return
+  if (NO_INVALIDATE.some((re) => re.test(config.url ?? ""))) return
+  try {
+    const body = typeof config.data === "string" ? JSON.parse(config.data) : config.data
+    if (body && typeof body === "object" && body.dry_run === true) return
+  } catch {}
+  if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    // فقط matcher (بدون آرگومان دوم) → بازخوانی بدون پاک‌کردن داده‌ی فعلی
+    revalidateSWR(() => true)
+  }, 250)
+}
+
 http.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    scheduleRefreshAll(response.config)
+    return response
+  },
   async (error) => {
     const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean }
 

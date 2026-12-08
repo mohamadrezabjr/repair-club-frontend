@@ -68,7 +68,8 @@ export function CustomersPage() {
   const { data, size, setSize, isLoading, isValidating, mutate } = useSWRInfinite<CustomerListResponse>(
     (i, prev) => (prev && prev.page * PAGE >= prev.count ? null : ["customers", JSON.stringify(query), i + 1]),
     ([, , page]) => fetchCustomers({ ...query, page: page as number }),
-    { revalidateFirstPage: false },
+    // با هر ورود به صفحه یا تغییر داده، صفحه‌ی اول دوباره خوانده شود (بدهی و خرید تازه)
+    { revalidateFirstPage: true },
   )
   const first = data?.[0]
   const rows = data?.flatMap((d) => d.results) ?? []
