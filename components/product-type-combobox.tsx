@@ -130,7 +130,7 @@ export function ProductTypeCombobox({
       )}
 
       {open && (
-        <div className="absolute right-0 left-0 top-full z-50 mt-1 rounded-lg border border-border bg-popover shadow-lg">
+        <div className="mt-1 rounded-lg border border-border bg-popover shadow-lg">
           {loading ? (
             <div className="flex items-center justify-center py-4">
               <Loader2 className="size-4 animate-spin text-muted-foreground" />

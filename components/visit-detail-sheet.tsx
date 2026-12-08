@@ -651,11 +651,11 @@ export function VisitDetailSheet({
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">وضعیت ویزیت</label>
                   <Select
-                    value={VISIT_STATUS_LABEL[editStatus]}
+                    value={editStatus}
                     onValueChange={(v) => v && setEditStatus(v as VisitStatus)}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue />
+                      <SelectValue>{VISIT_STATUS_LABEL[editStatus]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {ALL_VISIT_STATUSES.map((st) => (

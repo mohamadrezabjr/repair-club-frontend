@@ -964,7 +964,7 @@ export function AddCarDialog({
                         <div className="space-y-1.5">
                           <Label>گیربکس</Label>
                           <Select
-                            value={TRANSMISSION_TYPE_LABEL[editModelForm.transmission_type]}
+                            value={editModelForm.transmission_type}
                             onValueChange={(v) =>
                               setEditModelForm((f) => ({
                                 ...f,
@@ -972,8 +972,8 @@ export function AddCarDialog({
                               }))
                             }
                           >
-                            <SelectTrigger>
-                              <SelectValue placeholder={TRANSMISSION_TYPE_LABEL[editModelForm.transmission_type]} />
+                            <SelectTrigger className="w-full">
+                              <SelectValue>{TRANSMISSION_TYPE_LABEL[editModelForm.transmission_type]}</SelectValue>
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="man">دنده‌ای</SelectItem>
@@ -1216,7 +1216,7 @@ export function AddCarDialog({
 
                           {/* dropdown نتایج جستجوی مالک */}
                           {ownerDropOpen && (
-                            <div className="absolute z-20 w-full rounded-xl border border-border bg-card shadow-lg">
+                            <div className="mt-1 w-full rounded-xl border border-border bg-card shadow-lg">
                               <div className="flex items-center gap-2 border-b border-border px-3 py-2">
                                 <Search className="size-4 text-muted-foreground" />
                                 <span className="text-sm text-muted-foreground">
@@ -1430,11 +1430,11 @@ export function AddCarDialog({
                           <div className="space-y-1.5">
                             <Label>گیربکس</Label>
                             <Select
-                              value={TRANSMISSION_TYPE_LABEL[newModelForm.transmission_type]}
+                              value={newModelForm.transmission_type}
                               onValueChange={(v) => setNm("transmission_type", v ?? "man")}
                             >
-                              <SelectTrigger>
-                                <SelectValue placeholder={TRANSMISSION_TYPE_LABEL[newModelForm.transmission_type]} />
+                              <SelectTrigger className="w-full">
+                                <SelectValue>{TRANSMISSION_TYPE_LABEL[newModelForm.transmission_type]}</SelectValue>
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="man">دنده‌ای</SelectItem>

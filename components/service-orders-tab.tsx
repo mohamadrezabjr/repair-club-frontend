@@ -186,7 +186,7 @@ export function ServiceOrdersTab({
                 <span className="text-xs text-muted-foreground shrink-0">وضعیت:</span>
                 <Select
                   disabled={readOnly}
-                  value={STATUS_LABEL[so.status]}
+                  value={so.status}
                   onValueChange={(v) =>
                     v && handleStatusChange(so.id, v as ServiceOrderStatus)
                   }
@@ -198,7 +198,7 @@ export function ServiceOrdersTab({
                       STATUS_STYLE[so.status] ?? "border-muted",
                     )}
                   >
-                    <SelectValue placeholder={STATUS_LABEL[so.status]} />
+                    <SelectValue>{STATUS_LABEL[so.status]}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {ALL_STATUSES.map((s) => (
@@ -805,13 +805,13 @@ function AddServiceOrderDialog({
                 <div className="space-y-1.5">
                   <Label>وضعیت</Label>
                   <Select
-                    value={STATUS_LABEL[orderFields.status]}
+                    value={orderFields.status}
                     onValueChange={(v) =>
                       v && setO("status", v as ServiceOrderStatus)
                     }
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue />
+                      <SelectValue>{STATUS_LABEL[orderFields.status]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {ALL_STATUSES.map((s) => (
@@ -978,11 +978,11 @@ function EditServiceOrderDialog({
           <div className="space-y-1.5">
             <Label>وضعیت</Label>
             <Select
-              value={STATUS_LABEL[status]}
+              value={status}
               onValueChange={(v) => v && setStatus(v as ServiceOrderStatus)}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder={STATUS_LABEL[status]} />
+                <SelectValue>{STATUS_LABEL[status]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {ALL_STATUSES.map((s) => (
