@@ -534,7 +534,7 @@ export function AddCarDialog({
                 : { id: selectedModel!.id },
               manufacturing_year: form.year ? Number(form.year) : null,
               in_garage: true,
-              last_mileage: form.mileage ? Number(form.mileage) : null,
+              last_mileage: form.currentMileage ? Number(form.currentMileage) : null,
               plate_first: Number(form.twoDigits),
               plate_letter: form.letter,
               plate_second: Number(form.threeDigits),
@@ -1457,20 +1457,9 @@ export function AddCarDialog({
                           placeholder="۱۴۰۰"
                         />
                       </div>
+                      {/* کارکرد خودرو و کیلومتر این ویزیت یکی است؛ یک فیلد، هر دو را پر می‌کند */}
                       <div className="space-y-1.5">
-                        <Label>کارکرد فعلی (کیلومتر)</Label>
-                        <Input
-                          inputMode="numeric"
-                          value={form.mileage}
-                          onChange={(e) => set("mileage", onlyDigits(e.target.value))}
-                          placeholder="۵۰۰۰۰"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <Label>کیلومتر فعلی ویزیت</Label>
+                        <Label>کیلومتر فعلی</Label>
                         <Input
                           inputMode="numeric"
                           value={form.currentMileage}
@@ -1478,6 +1467,9 @@ export function AddCarDialog({
                           placeholder="مثلاً ۵۲۰۰۰"
                         />
                       </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
                         <Label>کیلومتر بعدی (سرویس بعدی)</Label>
                         <Input
