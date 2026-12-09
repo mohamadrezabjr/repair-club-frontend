@@ -11,11 +11,9 @@
 import axios, { type AxiosRequestConfig } from "axios"
 import Cookies from "js-cookie"
 import { mutate as revalidateSWR } from "swr"
+import { ACCESS_COOKIE, REFRESH_COOKIE, clearTokens, saveTokens } from "@/lib/auth-tokens"
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/"
-
-const ACCESS_COOKIE = "access_token"
-const REFRESH_COOKIE = "refresh_token"
 
 export const http = axios.create({
   baseURL: BASE_URL,
@@ -58,7 +56,7 @@ function processQueue(error: unknown, token: string | null) {
  */
 const WRITE_METHODS = new Set(["post", "put", "patch", "delete"])
 // پیش‌نمایش‌ها چیزی را تغییر نمی‌دهند
-const NO_INVALIDATE = [/auth\/(login|refresh)\//]
+const NO_INVALIDATE = [/auth\/(login|refresh|logout)\//]
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
 function scheduleRefreshAll(config: AxiosRequestConfig) {
@@ -113,8 +111,7 @@ http.interceptors.response.use(
 
     // If the 401 came from the refresh endpoint itself → logout
     if (originalRequest.url?.includes("auth/refresh/")) {
-      Cookies.remove(ACCESS_COOKIE)
-      Cookies.remove(REFRESH_COOKIE)
+      clearTokens()
       if (typeof window !== "undefined") {
         window.location.href = "/login"
       }
@@ -138,10 +135,12 @@ http.interceptors.response.use(
     originalRequest._retry = true
     isRefreshing = true
 
+    const usedRefresh = Cookies.get(REFRESH_COOKIE)
     try {
-      const { data } = await http.post<{ access: string }>("auth/refresh/", { refresh: Cookies.get(REFRESH_COOKIE)})
+      // سرور refresh را می‌چرخاند: refresh تازه با مهلت تازه برمی‌گردد و ورود تمدید می‌شود
+      const { data } = await http.post<{ access: string; refresh?: string }>("auth/refresh/", { refresh: usedRefresh })
       const newToken = data.access
-      Cookies.set(ACCESS_COOKIE, newToken, { sameSite: "Lax" })
+      saveTokens({ access: newToken, refresh: data.refresh })
       http.defaults.headers.common["Authorization"] = `Bearer ${newToken}`
       processQueue(null, newToken)
       if (originalRequest.headers) {
@@ -149,9 +148,16 @@ http.interceptors.response.use(
       }
       return http(originalRequest)
     } catch (refreshError) {
+      // زبانه‌ی دیگری هم‌زمان تمدید کرده و refresh را عوض کرده: با توکن تازه‌ی آن دوباره امتحان کن
+      const current = Cookies.get(REFRESH_COOKIE)
+      if (current && current !== usedRefresh && Cookies.get(ACCESS_COOKIE)) {
+        const fresh = Cookies.get(ACCESS_COOKIE)!
+        processQueue(null, fresh)
+        if (originalRequest.headers) originalRequest.headers["Authorization"] = `Bearer ${fresh}`
+        return http(originalRequest)
+      }
       processQueue(refreshError, null)
-      Cookies.remove(ACCESS_COOKIE)
-      Cookies.remove(REFRESH_COOKIE)
+      clearTokens()
       if (typeof window !== "undefined") {
         window.location.href = "/login"
       }

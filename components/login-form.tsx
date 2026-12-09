@@ -11,12 +11,26 @@ import { useAuth, NotAdminError } from "@/components/auth-provider"
 import { toEn } from "@/lib/format"
 import axios from "axios"
 
+/** پیشنهاد ذخیره‌ی نام کاربری و رمز در مدیر رمز مرورگر، اگر پشتیبانی شود */
+async function offerToSavePassword(id: string, password: string, name?: string) {
+  const w = window as unknown as {
+    PasswordCredential?: new (data: { id: string; password: string; name?: string }) => Credential
+  }
+  if (!w.PasswordCredential || !navigator.credentials?.store) return
+  try {
+    await navigator.credentials.store(new w.PasswordCredential({ id, password, name }))
+  } catch {
+    /* کاربر رد کرد یا مرورگر اجازه نداد — مهم نیست */
+  }
+}
+
 export function LoginForm() {
   const { login } = useAuth()
   const router = useRouter()
 
   const [phone, setPhone] = useState("")
   const [password, setPassword] = useState("")
+  const [remember, setRemember] = useState(true)
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,9 +47,14 @@ export function LoginForm() {
 
     setLoading(true)
     try {
-      await login({ phone: toEn(phone.trim()), password })
+      const user = await login({ phone: toEn(phone.trim()), password, remember })
+      // از مرورگر بخواه رمز را ذخیره کند (کروم/اج/اندروید). بقیه‌ی مرورگرها (سافاری) با همان
+      // فرم استاندارد و autocomplete خودشان پیشنهاد می‌دهند. روی سایتی که گواهی HTTPS معتبر ندارد
+      // (مثلاً سرور آزمایشی با گواهی خودامضا) مرورگرها ذخیره‌ی رمز را عمداً خاموش می‌کنند.
+      const name = [user.profile?.first_name, user.profile?.last_name].filter(Boolean).join(" ")
+      await offerToSavePassword(toEn(phone.trim()), password, name || undefined)
       toast.success("ورود موفقیت‌آمیز بود")
-      router.push("/garage")
+      router.replace("/garage")
     } catch (err) {
       if (err instanceof NotAdminError) {
         toast.error("این حساب دسترسی مدیریت ندارد. با مدیر سیستم تماس بگیرید.")
@@ -69,6 +88,8 @@ export function LoginForm() {
 
         {/* Form */}
         <form
+          method="post"
+          action="#"
           onSubmit={handleSubmit}
           className="space-y-5 rounded-2xl border border-border bg-card p-6 shadow-sm"
           noValidate
@@ -81,9 +102,10 @@ export function LoginForm() {
               inputMode="numeric"
               dir="ltr"
               placeholder="09123456789"
+              name="username"
               autoComplete="username"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => setPhone(toEn(e.target.value))}
               disabled={loading}
             />
           </div>
@@ -95,12 +117,26 @@ export function LoginForm() {
               type="password"
               dir="ltr"
               placeholder="••••••••"
+              name="password"
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
             />
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="remember"
+              className="size-4 accent-[var(--primary)]"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              disabled={loading}
+            />
+            مرا به خاطر بسپار
+            <span className="text-xs text-muted-foreground">(تا چند روز وارد بمانم)</span>
+          </label>
 
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? (

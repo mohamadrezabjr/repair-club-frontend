@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       {/* ── نوار کناری دسکتاپ ── */}
-      <aside className="fixed inset-y-0 right-0 z-30 hidden w-64 flex-col border-l border-border bg-card/60 backdrop-blur lg:flex">
+      <aside className="fixed inset-y-0 right-0 z-30 hidden w-64 flex-col border-l border-border bg-card/60 backdrop-blur lg:flex print:hidden">
         <div className="flex items-center gap-3 px-5 py-5">
           <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Wrench className="size-5" />
@@ -139,14 +139,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ── محتوا ── */}
-      <div id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pr-64">
+      <div id="main" className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pr-64 print:p-0">
         {children}
       </div>
 
       {/* ── نوار پایین موبایل/تبلت ── */}
       <nav
         aria-label="منوی اصلی"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden"
       >
         <ul className="mx-auto flex max-w-xl items-stretch justify-around">
           {bottomItems.map((item) => {
@@ -239,13 +239,21 @@ function UserFooter({ onAction }: { onAction?: () => void }) {
     [user.profile?.first_name, user.profile?.last_name].filter(Boolean).join(" ") || user.phone
   return (
     <div className="flex items-center gap-2 border-t border-border px-4 py-3">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-        {name.slice(0, 1)}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{name}</p>
-        <p className="text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</p>
-      </div>
+      <Link
+        href="/profile"
+        onClick={() => onAction?.()}
+        className="-m-1 flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 transition-colors hover:bg-muted"
+        aria-label="پروفایل من"
+        title="پروفایل من"
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+          {name.slice(0, 1)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{name}</span>
+          <span className="block text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
+        </span>
+      </Link>
       <ThemeToggle />
       <button
         onClick={() => {

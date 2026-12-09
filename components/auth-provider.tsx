@@ -23,6 +23,7 @@ import Cookies from "js-cookie"
 import { mutate as globalMutate } from "swr"
 import { PANEL_ROLES } from "@/lib/roles"
 import { http } from "@/lib/http"
+import { ACCESS_COOKIE, REFRESH_COOKIE, clearTokens, saveTokens } from "@/lib/auth-tokens"
 import type { AuthUser } from "@/lib/types"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -30,6 +31,8 @@ import type { AuthUser } from "@/lib/types"
 export interface LoginPayload {
   phone: string
   password: string
+  /** ماندن در حساب تا چند روز (LOGIN_DAYS سرور)؛ بدون آن با بستن مرورگر خارج می‌شود */
+  remember?: boolean
 }
 
 interface AuthContextValue {
@@ -37,6 +40,8 @@ interface AuthContextValue {
   isLoading: boolean
   login: (payload: LoginPayload) => Promise<AuthUser>
   logout: () => void
+  /** بعد از ویرایش پروفایل، نام در منو و همه‌جا بی‌درنگ عوض شود */
+  updateUser: (patch: Partial<AuthUser>) => void
 }
 
 export class NotAdminError extends Error {
@@ -50,9 +55,6 @@ export class NotAdminError extends Error {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-const ACCESS_COOKIE = "access_token"
-const REFRESH_COOKIE = "refresh_token"
-
 // ─── Provider ────────────────────────────────────────────────────────────────
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -61,8 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Attempt to restore the session from the existing access_token cookie
   useEffect(() => {
-    const token = Cookies.get(ACCESS_COOKIE)
-    if (!token) {
+    // access کوتاه‌عمر است؛ اگر نبود ولی refresh هست، درخواست زیر با refresh بی‌صدا تمدید می‌شود
+    if (!Cookies.get(ACCESS_COOKIE) && !Cookies.get(REFRESH_COOKIE)) {
       setIsLoading(false)
       return
     }
@@ -79,16 +81,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (payload: LoginPayload) => {
     const { data } = await http.post<{ refresh: string; access: string }>(
       "auth/login/",
-      payload,
+      { phone: payload.phone, password: payload.password },
     )
-    Cookies.set(ACCESS_COOKIE, data.access, { sameSite: "Lax" })
-    Cookies.set(REFRESH_COOKIE, data.refresh, { sameSite: "Lax" })
+    saveTokens(data, payload.remember ?? true)
 
     const me = await http.get<AuthUser>("auth/auth_me/")
     if (!PANEL_ROLES.includes(me.data.role)) {
       // این پنل فقط برای مدیر است؛ کاربر عادی را وارد نکن تا بین صفحات پاس‌کاری نشود
-      Cookies.remove(ACCESS_COOKIE)
-      Cookies.remove(REFRESH_COOKIE)
+      clearTokens()
       throw new NotAdminError()
     }
     setUser(me.data)
@@ -96,16 +96,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
-    Cookies.remove(ACCESS_COOKIE)
-    Cookies.remove(REFRESH_COOKIE)
+    // refresh روی سرور هم باطل شود (اگر کوکی جایی جا مانده باشد دیگر کار نکند)؛ شکستش مانع خروج نیست
+    const refresh = Cookies.get(REFRESH_COOKIE)
+    if (refresh) http.post("auth/logout/", { refresh }).catch(() => {})
+    clearTokens()
     setUser(null)
     // کش SWR پاک شود تا کاربر بعدی داده‌های قبلی را نبیند
     globalMutate(() => true, undefined, { revalidate: false })
   }, [])
 
+  const updateUser = useCallback((patch: Partial<AuthUser>) => {
+    setUser((u) => (u ? { ...u, ...patch } : u))
+  }, [])
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isLoading, login, logout }),
-    [user, isLoading, login, logout],
+    () => ({ user, isLoading, login, logout, updateUser }),
+    [user, isLoading, login, logout, updateUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
