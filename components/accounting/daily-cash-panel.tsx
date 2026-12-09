@@ -16,9 +16,13 @@ import { formatJalaliDate } from "@/lib/jalali"
 import { cn } from "@/lib/utils"
 import type { PaymentMethod } from "@/lib/types"
 
-/** صندوق روزانه: دریافتی‌های روز به تفکیک روش، نقد مورد انتظار، و بستن صندوق. */
-export function DailyCashPanel() {
-  const [day, setDay] = useState(localIsoDate())
+/**
+ * صندوق روزانه: دریافتی‌های روز به تفکیک روش، نقد مورد انتظار، و بستن صندوق.
+ * اگر day از بیرون داده شود (گزارش روز)، تاریخ را همان‌جا انتخاب می‌کنند و این‌جا انتخابگر نیست.
+ */
+export function DailyCashPanel({ day: controlledDay }: { day?: string } = {}) {
+  const [ownDay, setDay] = useState(localIsoDate())
+  const day = controlledDay ?? ownDay
   const { data, isLoading, mutate } = useSWR(["accounting-daily", day], () => fetchDailyReport(day))
   const [counted, setCounted] = useState("")
   const [note, setNote] = useState("")
@@ -52,10 +56,12 @@ export function DailyCashPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex max-w-xs flex-col gap-1.5">
-        <Label>روز</Label>
-        <JalaliDatePicker value={day} onChange={(v) => setDay(v || localIsoDate())} />
-      </div>
+      {!controlledDay && (
+        <div className="flex max-w-xs flex-col gap-1.5">
+          <Label>روز</Label>
+          <JalaliDatePicker value={day} onChange={(v) => setDay(v || localIsoDate())} />
+        </div>
+      )}
 
       {isLoading || !data ? (
         <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>

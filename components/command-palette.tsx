@@ -27,6 +27,7 @@ import {
   Vault,
   Wallet,
   type LucideIcon,
+  UserRound,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { useAuth } from "@/components/auth-provider"
@@ -50,6 +51,9 @@ const ACTIONS: Action[] = [
   { id: "garage", label: "خودروهای داخل گاراژ", keywords: "داشبورد گاراژ ویزیت فعال", icon: Car, href: "/garage", roles: SECTION_ROLES.garage },
   { id: "history", label: "جستجوی ویزیت‌ها", hint: "بر اساس پلاک، موبایل و تاریخ", keywords: "جستجو تاریخچه سابقه ویزیت", icon: Search, href: "/garage/history", roles: SECTION_ROLES.garage },
   { id: "debtors", label: "بدهکاران و دریافت پول", keywords: "بدهکار طلب مانده پرداخت دریافت", icon: HandCoins, href: "/accounting?tab=debtors", roles: ["admin", "accountant"] },
+  { id: "profile", label: "پروفایل من", hint: "نام، تغییر رمز، دستگاه‌ها", keywords: "پروفایل حساب کاربری نام رمز عبور پسورد تغییر رمز خروج دستگاه", icon: UserRound, href: "/profile", roles: ["admin", "reception", "accountant"] },
+  { id: "day-report", label: "گزارش روز", hint: "فروش، سرویس‌ها، قطعات و پولِ یک روز", keywords: "گزارش روز روزانه امروز فروش سرویس قطعه صندوق تقویم", icon: LineChart, href: "/accounting?tab=daily", roles: ["admin", "accountant"] },
+  { id: "payables", label: "بدهی‌های ما (تأمین‌کننده، چک، حقوق)", keywords: "بدهی بستانکار تامین کننده چک صادره حقوق پرداختنی", icon: HandCoins, href: "/accounting?tab=payables", roles: ["admin", "accountant"] },
   { id: "daily", label: "صندوق روزانه", hint: "بستن صندوق امروز", keywords: "صندوق روزانه نقد بستن", icon: Vault, href: "/accounting?tab=daily", roles: ["admin", "accountant"] },
   { id: "reports", label: "گزارش‌ها و نمودار سود", keywords: "گزارش نمودار سود کمیسیون سرویس‌کار", icon: LineChart, href: "/accounting?tab=reports", roles: ["admin", "accountant"] },
   { id: "accounting", label: "حسابداری — خلاصه‌ی ماه", keywords: "حسابداری درآمد هزینه تراکنش چک", icon: Wallet, href: "/accounting", roles: SECTION_ROLES.accounting },

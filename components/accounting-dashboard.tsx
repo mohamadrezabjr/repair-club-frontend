@@ -36,9 +36,11 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { AddTransactionDialog } from "@/components/add-transaction-dialog"
 import { AddChequeDialog } from "@/components/add-cheque-dialog"
 import { DebtorsPanel } from "@/components/accounting/debtors-panel"
+import { PayablesPanel } from "@/components/accounting/payables-panel"
 import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { ReportsPanel } from "@/components/accounting/reports-panel"
-import { DailyCashPanel } from "@/components/accounting/daily-cash-panel"
+import { DayReportPanel } from "@/components/accounting/day-report-panel"
+import { cn } from "@/lib/utils"
 import { DailySalesChart } from "@/components/accounting/charts/daily-sales-chart"
 import { ChequeWeeksChart } from "@/components/accounting/charts/cheque-weeks-chart"
 import { DebtAgingChart } from "@/components/accounting/charts/insight-charts"
@@ -127,9 +129,14 @@ export function AccountingDashboard() {
   const prevPoint = compare?.[0]
   const lastYearPoint = compare?.[1]
   const [tab, setTab] = useState("overview")
+  // ‎?tab=daily&date=YYYY-MM-DD: گزارش همان روز (پیوند قابل فرستادن)
+  const [dayFromUrl, setDayFromUrl] = useState<string | undefined>()
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab")
-    if (t && ["overview", "debtors", "reports", "daily"].includes(t)) {
+    const q = new URLSearchParams(window.location.search)
+    const t = q.get("tab")
+    if (t && ["overview", "debtors", "payables", "reports", "daily"].includes(t)) {
+      const d = q.get("date")
+      if (t === "daily" && d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setDayFromUrl(d)
       setTab(t)
       window.history.replaceState(null, "", "/accounting")
     }
@@ -165,7 +172,7 @@ export function AccountingDashboard() {
   return (
     <div className="min-h-screen bg-background">
       {/* هدر */}
-      <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-11 lg:hidden">
@@ -189,8 +196,8 @@ export function AccountingDashboard() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 space-y-6">
-        {/* نوار انتخاب ماه + دکمه‌های موبایل */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* نوار انتخاب ماه + دکمه‌های موبایل (گزارش روز تقویم خودش را دارد) */}
+        <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden", tab === "daily" && "hidden")}>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -241,22 +248,26 @@ export function AccountingDashboard() {
         )}
 
         <Tabs value={tab} onValueChange={(v) => v && setTab(v as string)}>
-          <TabsList className="grid w-full grid-cols-4 sm:inline-flex sm:w-auto [&>button]:px-1 [&>button]:text-xs sm:[&>button]:px-3 sm:[&>button]:text-sm">
+          <TabsList className="print:hidden grid w-full grid-cols-5 sm:inline-flex sm:w-auto [&>button]:px-1 [&>button]:text-xs sm:[&>button]:px-3 sm:[&>button]:text-sm">
             <TabsTrigger value="overview">خلاصه ماه</TabsTrigger>
             <TabsTrigger value="debtors">بدهکاران</TabsTrigger>
+            <TabsTrigger value="payables">بدهی‌های ما</TabsTrigger>
             <TabsTrigger value="reports">گزارش‌ها</TabsTrigger>
-            <TabsTrigger value="daily">صندوق روزانه</TabsTrigger>
+            <TabsTrigger value="daily">گزارش روز</TabsTrigger>
           </TabsList>
 
           <TabsContent value="debtors" className="pt-4">
             {charts && <div className="mb-4"><DebtAgingChart aging={charts.aging} /></div>}
             <DebtorsPanel onChanged={() => { refreshAll(); mutateCharts() }} />
           </TabsContent>
+          <TabsContent value="payables" className="pt-4">
+            <PayablesPanel onChanged={refreshAll} />
+          </TabsContent>
           <TabsContent value="reports" className="pt-4">
             <ReportsPanel month={month} range={range} />
           </TabsContent>
           <TabsContent value="daily" className="pt-4">
-            <DailyCashPanel />
+            <DayReportPanel key={dayFromUrl ?? "today"} initialDay={dayFromUrl} />
           </TabsContent>
 
           <TabsContent value="overview" className="space-y-6 pt-4">

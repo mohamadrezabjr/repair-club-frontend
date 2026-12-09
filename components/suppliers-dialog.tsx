@@ -114,7 +114,7 @@ export function SuppliersDialog({ readOnly }: { readOnly?: boolean }) {
   )
 }
 
-function SupplierPaymentForm({ supplier, onDone, onCancel }: { supplier: Supplier; onDone: () => void; onCancel: () => void }) {
+export function SupplierPaymentForm({ supplier, onDone, onCancel }: { supplier: Supplier; onDone: () => void; onCancel: () => void }) {
   const [amount, setAmount] = useState(String(Math.max(supplier.balance, 0)))
   const [method, setMethod] = useState("cash")
   const [saving, setSaving] = useState(false)

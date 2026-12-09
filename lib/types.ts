@@ -565,6 +565,71 @@ export interface Debtor {
   balance: number
 }
 
+/** بدهکاران به تفکیک مشتری (accounting/debtors/customers/) */
+export interface DebtorVisit {
+  visit_id: number
+  invoice_number: number | null
+  status: VisitStatus
+  /** فقط ویزیت‌های تحویل‌شده بدهی حساب می‌شوند؛ بقیه هنوز در تعمیرگاه‌اند */
+  delivered: boolean
+  created_at: string
+  delivered_at: string | null
+  car: { plate_first: number; plate_letter: string; plate_second: number; plate_region: number; model: string | null } | null
+  services: { title: string; price: number }[]
+  products: { title: string; quantity: number; unit_price: number; total: number }[]
+  discount: number
+  tax_amount: number
+  total_amount: number
+  paid_amount: number
+  balance: number
+}
+
+export interface DebtorCustomer {
+  owner_id: string
+  name: string | null
+  phone: string
+  balance: number
+  total_amount: number
+  paid_amount: number
+  visit_count: number
+  oldest_date: string
+  oldest_days: number
+  visits: DebtorVisit[]
+}
+
+export interface DebtorCustomersResponse {
+  summary: { amount: number; customers: number; visits: number; in_garage_amount: number; in_garage_visits: number }
+  customers: DebtorCustomer[]
+}
+
+/** بدهی‌های ما (accounting/payables/) */
+export interface PayableSupplier {
+  id: number
+  name: string
+  phone: string | null
+  balance: number
+  total_purchases: number
+  total_paid: number
+  last_purchase: string | null
+  purchases: { date: string; product: string | null; quantity: number; unit_price: number; total: number }[]
+  payments: { date: string; amount: number; method: PaymentMethod; description: string | null }[]
+}
+
+export interface PayablesResponse {
+  summary: { total: number; suppliers: number; cheques: number; salaries: number; overdue_cheques: number }
+  suppliers: PayableSupplier[]
+  cheques: { id: number; amount: number; due_date: string; days_left: number; counterparty: string | null; cheque_number: string | null; bank_name: string | null; description: string | null }[]
+  salaries: { line_id: number; run_id: number; run_title: string; period_end: string; staff_name: string; net: number }[]
+}
+
+/** پروفایل کاربرِ واردشده (auth/me/) */
+export interface MeProfile extends User {
+  date_joined: string
+  last_login: string | null
+  /** تعداد دستگاه‌هایی که الان با این حساب وارد هستند */
+  active_sessions: number
+}
+
 export interface TrendPoint {
   date_from: string
   date_to: string
@@ -597,6 +662,59 @@ export interface CashClosing {
   difference: number
   note: string | null
   created_at: string
+}
+
+/** گزارش کامل یک روز (accounting/reports/day/) */
+export interface DayVisitRow {
+  visit_id: number
+  invoice_number: number | null
+  status: VisitStatus
+  plate: string | null
+  car_model: string | null
+  customer: string | null
+  phone: string | null
+  created_at: string
+  delivered_at: string | null
+  items: string[]
+  total: number
+  paid: number
+  balance: number
+}
+
+export interface DayReport {
+  date: string
+  totals: {
+    sales: number
+    services: number
+    products: number
+    discounts: number
+    tax: number
+    cogs: number
+    other_income: number
+    expenses: number
+    gross_profit: number
+    profit: number
+    received: number
+    received_by_method: Partial<Record<PaymentMethod, number>>
+    supplier_paid: number
+    purchases: number
+    new_debt: number
+    admitted: number
+    delivered: number
+  }
+  admitted: DayVisitRow[]
+  delivered: DayVisitRow[]
+  services: { title: string; count: number; revenue: number; staff: string[] }[]
+  service_rows: { title: string; price: number; status: string; staff: string[]; visit_id: number | null; plate: string | null }[]
+  staff: { name: string; services: number; revenue: number }[]
+  products: { title: string; quantity: number; revenue: number; cost: number; profit: number }[]
+  payments: { id: number; visit_id: number; amount: number; method: PaymentMethod; plate: string | null; customer: string | null }[]
+  other_income: { id: number; title: string; amount: number; category: string | null; method: string | null; description: string | null }[]
+  expenses: { id: number; title: string; amount: number; category: string | null; method: string | null; description: string | null }[]
+  supplier_payments: { supplier: string; amount: number; method: string }[]
+  purchases: { product: string | null; quantity: number; unit_price: number; total: number; supplier: string | null }[]
+  cheques_due: { id: number; direction: "received" | "issued"; amount: number; counterparty: string | null; cheque_number: string | null; bank_name: string | null; status: string }[]
+  cheques_cleared: { id: number; direction: "received" | "issued"; amount: number; counterparty: string | null; cheque_number: string | null; bank_name: string | null; status: string }[]
 }
 
 export interface DailyReport {

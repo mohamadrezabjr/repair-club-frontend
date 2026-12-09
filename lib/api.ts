@@ -753,7 +753,11 @@ import type {
   CarHistory,
   CashClosing,
   DailyReport,
+  DayReport,
   Debtor,
+  DebtorCustomersResponse,
+  MeProfile,
+  PayablesResponse,
   NotificationLog,
   AuditLog,
   Paginated,
@@ -854,6 +858,41 @@ export async function deletePayment(id: number): Promise<void> {
 
 // ─── گزارش‌ها ───────────────────────────────────────────────────────────────
 
+// ─── پروفایل خودم ───────────────────────────────────────────────────────────
+export async function fetchMe(): Promise<MeProfile> {
+  return (await http.get<MeProfile>("auth/me/")).data
+}
+
+export async function updateMe(body: { first_name?: string; last_name?: string; email?: string | null }): Promise<MeProfile> {
+  return (await http.patch<MeProfile>("auth/me/", body)).data
+}
+
+/** تغییر رمز؛ دستگاه‌های دیگر خارج می‌شوند و برای همین دستگاه توکن تازه برمی‌گردد */
+export async function changeMyPassword(body: { current_password: string; new_password: string }): Promise<{ access: string; refresh: string }> {
+  return (await http.post<{ access: string; refresh: string }>("auth/me/password/", body)).data
+}
+
+export async function logoutOtherDevices(refresh: string | undefined): Promise<{ signed_out: number }> {
+  return (await http.post<{ signed_out: number }>("auth/me/logout-others/", { refresh })).data
+}
+
+export async function fetchDebtorCustomers(): Promise<DebtorCustomersResponse> {
+  return (await http.get<DebtorCustomersResponse>("accounting/debtors/customers/")).data
+}
+
+/** دریافت یک‌جا از مشتری؛ سرور از قدیمی‌ترین فاکتور تحویل‌شده پخش می‌کند */
+export async function payDebtorCustomer(
+  ownerId: string,
+  body: { amount: number; method: "cash" | "card" | "transfer"; paid_at?: string; description?: string },
+): Promise<{ paid: number; allocations: { visit_id: number; invoice_number: number | null; amount: number }[]; remaining_debt: number }> {
+  return (await http.post(`accounting/debtors/customers/${ownerId}/pay/`, body)).data
+}
+
+/** بدهی‌های ما: تأمین‌کنندگان، چک‌های صادره‌ی پاس‌نشده، حقوق پرداخت‌نشده */
+export async function fetchPayables(): Promise<PayablesResponse> {
+  return (await http.get<PayablesResponse>("accounting/payables/")).data
+}
+
 export async function fetchDebtors(): Promise<Debtor[]> {
   const { data } = await http.get<Debtor[]>("accounting/debtors/")
   return data
@@ -878,6 +917,11 @@ export async function fetchStaffPerformance(dateFrom: string, dateTo: string): P
     params: { date_from: dateFrom, date_to: dateTo },
   })
   return data
+}
+
+/** گزارش کامل یک روز: فروش، سرویس‌ها، قطعات، خودروها، دریافت و پرداخت */
+export async function fetchDayReport(date: string): Promise<DayReport> {
+  return (await http.get<DayReport>("accounting/reports/day/", { params: { date } })).data
 }
 
 export async function fetchDailyReport(date: string): Promise<DailyReport> {
