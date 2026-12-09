@@ -775,7 +775,7 @@ export const PLATE_KIND_LABEL: Record<PlateKind, string> = {
   personal: "شخصی",
   public: "عمومی / تاکسی",
   government: "دولتی",
-  police: "انتظامی",
+  police: "انتظامی / سپاه",
   diplomatic: "سیاسی / وزارت دفاع",
   military: "ارتش",
   unknown: "",

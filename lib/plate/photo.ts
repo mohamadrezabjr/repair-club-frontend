@@ -34,10 +34,12 @@ export async function readPlate(
   opts: Pick<RecognizeOptions, "debugCanvas"> & {
     /** اسکن زنده: سرعت مهم‌تر است؛ رأی‌گیری بین فریم‌ها جای بازخوانی با روش قبلی را می‌گیرد */
     live?: boolean
+    /** دنبال کردن پلاک در کل تصویر (کادر روی پلاک می‌نشیند)؛ کادر فریم قبل */
+    track?: { prefer?: Roi | null }
   } = {},
 ): Promise<PlateRead | null> {
   const modelReady = !!(await loadPlateModel())
-  const m = modelReady ? await recognizeWithModel(src as CanvasImageSource, roi, { fast: opts.live }).catch(() => null) : null
+  const m = modelReady ? await recognizeWithModel(src as CanvasImageSource, roi, { fast: opts.live, track: opts.track }).catch(() => null) : null
   if (opts.live && modelReady) return m
   if (m?.complete) {
     if (m.chars[2].score < LETTER_SURE) {

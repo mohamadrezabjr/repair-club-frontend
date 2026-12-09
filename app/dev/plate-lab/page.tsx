@@ -12,6 +12,44 @@ import { Button } from "@/components/ui/button"
 import { recognizePlate, learnFromRead, clearLearned, learnedCount, loadTemplates, classifyFeature } from "@/lib/plate/recognizer"
 import { readPlate, recognizePhoto } from "@/lib/plate/photo"
 import { LETTER_CLASSES } from "@/lib/plate/recognizer"
+import { PlateScanner } from "@/components/plate-scanner"
+
+/**
+ * دوربین ساختگی برای آزمودن خودِ اسکنر: تصویر پلاک با لرزش کوچک (مثل دست) به‌جای دوربین.
+ * window.__plateLab.fakeCamera(url) و بعد باز کردن اسکنر از دکمه‌ی «اسکنر با دوربین ساختگی».
+ */
+let fakeTimer: ReturnType<typeof setInterval> | null = null
+/** move: دامنه‌ی حرکت دایره‌ای تصویر (پیکسل) برای آزمودن دنبال کردن کادر؛ مکان فعلی در window.__fakeCamPos */
+function installFakeCamera(url: string, opts: { move?: number; scale?: number } = {}) {
+  const img = new Image()
+  img.src = url
+  const c = document.createElement("canvas")
+  c.width = 1280
+  c.height = 720
+  const g = c.getContext("2d")!
+  const t0 = performance.now()
+  const draw = () => {
+    const t = (performance.now() - t0) / 1000
+    g.fillStyle = "#333"
+    g.fillRect(0, 0, c.width, c.height)
+    if (img.complete && img.naturalWidth) {
+      const s = Math.min(c.width / img.naturalWidth, c.height / img.naturalHeight) * (opts.scale ?? 1)
+      const w = img.naturalWidth * s, h = img.naturalHeight * s
+      const a = opts.move ?? 0
+      // لرزش کوچک دست + حرکت دایره‌ای اختیاری
+      const dx = Math.sin(t * 9) * 4 + Math.cos(t * Math.PI) * a
+      const dy = Math.cos(t * 7) * 3 + Math.sin(t * Math.PI) * a * 0.5
+      ;(window as unknown as { __fakeCamPos: unknown }).__fakeCamPos = { dx, dy, w, h, t }
+      g.drawImage(img, (c.width - w) / 2 + dx, (c.height - h) / 2 + dy, w, h)
+    }
+  }
+  draw()
+  // setInterval به‌جای requestAnimationFrame تا در زبانه‌ی پنهان هم فریم تولید شود
+  if (fakeTimer) clearInterval(fakeTimer)
+  fakeTimer = setInterval(draw, 33)
+  const stream = c.captureStream(30)
+  navigator.mediaDevices.getUserMedia = async () => stream
+}
 
 const FA = "۰۱۲۳۴۵۶۷۸۹"
 const TEST_FONTS = ["Noto Kufi Arabic", "Noto Sans Arabic", "DejaVu Sans"]
@@ -250,6 +288,8 @@ async function makeScene(plate: HTMLCanvasElement, hard: boolean): Promise<HTMLC
 }
 
 export default function PlateLab() {
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanResult, setScanResult] = useState("")
   // آزمایش روی عکس‌های واقعی از کنسول/ابزار: window.__plateLab.run(url)
   useEffect(() => {
     ;(window as unknown as { __plateLab: unknown }).__plateLab = {
@@ -279,6 +319,23 @@ export default function PlateLab() {
           debug: dbg.width ? dbg.toDataURL("image/png") : null,
         }
       },
+      fakeCamera: installFakeCamera,
+      /** مسیر دنبال کردن اسکن زنده (کل تصویر) روی یک عکس */
+      async runTrack(url: string) {
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url
+        })
+        const c = document.createElement("canvas")
+        c.width = img.naturalWidth; c.height = img.naturalHeight
+        c.getContext("2d")!.drawImage(img, 0, 0)
+        const t0 = performance.now()
+        const r = await readPlate(c, { x: 0, y: 0, w: c.width, h: c.height }, { live: true, track: {} })
+        return {
+          ms: Math.round(performance.now() - t0),
+          plateBox: r && "plateBox" in r ? Object.values((r as unknown as { plateBox: Record<string, number> }).plateBox).map(Math.round).join(",") : null,
+          chars: r?.chars.map((ch) => `${ch.value}:${ch.score.toFixed(2)}`),
+        }
+      },
       /** همان مسیر اسکن زنده (مسیر سریع، بدون روش قبلی) روی کل عکس به‌عنوان کادر راهنما */
       async runLive(url: string) {
         const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -289,7 +346,7 @@ export default function PlateLab() {
         c.getContext("2d")!.drawImage(img, 0, 0)
         const t0 = performance.now()
         const r = await readPlate(c, { x: 0, y: 0, w: c.width, h: c.height }, { live: true })
-        return { plate: r?.plate, ms: Math.round(performance.now() - t0), complete: r?.complete }
+        return { plate: r?.plate, ms: Math.round(performance.now() - t0), complete: r?.complete, minScore: r ? +Math.min(...r.chars.map((ch) => ch.score)).toFixed(2) : 0 }
       },
       /** سرعت اجرای یک مدل ONNX در مرورگر (میانگین n اجرا، بعد از یک اجرای گرم‌کردن) */
       async bench(url: string, size: number, n = 5, threads = 1) {
@@ -410,7 +467,14 @@ export default function PlateLab() {
           <input type="checkbox" checked={hard} onChange={(e) => setHard(e.target.checked)} /> شرایط سخت
         </label>
         {running && <span className="text-sm text-muted-foreground">در حال اجرا…</span>}
+        <Button variant="outline" onClick={() => { setScanResult(""); setScanOpen(true) }}>اسکنر با دوربین ساختگی</Button>
+        {scanResult && <span id="scan-result" className="text-sm">{scanResult}</span>}
       </div>
+      <PlateScanner
+        open={scanOpen}
+        onOpenChange={setScanOpen}
+        onResult={(r) => setScanResult(`${r.plate.twoDigits} ${r.plate.letter} ${r.plate.threeDigits} / ${r.plate.region}`)}
+      />
       {samples.length > 0 && (
         <div id="lab-summary" className="rounded-lg border p-3 text-sm">
           پلاک کامل درست: {full}/{samples.length} · ارقام اصلی درست: {digitOnly}/{samples.length} · کاراکترها:{" "}
