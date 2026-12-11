@@ -30,6 +30,12 @@ import type { Plate } from "@/lib/types"
 
 const GUIDE_W = 0.86 // عرض کادر نسبت به عرض ویدیو
 const PLATE_RATIO = 4.73
+/**
+ * ناحیه‌ی اسکن ثابت روی تصویر (نسبت به قاب). پلاک فقط داخل همین ناحیه جستجو و دنبال می‌شود، نه کل
+ * تصویر دوربین؛ تا پلاک خودروهای کناری یا پشتی خوانده نشود. بیرونش تیره است.
+ */
+const ZONE_W = 0.94
+const ZONE_H = 0.6
 // فاصله‌ی بین فریم‌ها: مدل آموزش‌دیده سبک است؛ روش الگو (پشتیبان) سنگین‌تر است و فاصله‌ی بیشتری می‌خواهد
 const SCAN_INTERVAL_MODEL = 40
 const SCAN_INTERVAL_TEMPLATE = 220
@@ -150,11 +156,16 @@ function ScanFrame({
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* ناحیه‌ی اسکن ثابت: بیرونش تیره و خوانده نمی‌شود */}
+      <div
+        className="absolute rounded-xl border-2 border-dashed border-white/60 shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]"
+        style={{ left: `${((1 - ZONE_W) / 2) * 100}%`, top: `${((1 - ZONE_H) / 2) * 100}%`, width: `${ZONE_W * 100}%`, height: `${ZONE_H * 100}%` }}
+      />
       <div
         ref={maskRef}
         className={cn(
           "absolute left-0 top-0 size-[100px] origin-top-left opacity-0 will-change-transform",
-          tracking ? "shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" : "shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]",
+          tracking ? "shadow-[0_0_0_9999px_rgba(0,0,0,0.2)]" : "shadow-[0_0_0_9999px_rgba(0,0,0,0.3)]",
           locked && "bg-emerald-400/20",
         )}
       />
@@ -412,12 +423,19 @@ export function PlateScanner({
     setHint("در حال خواندن… ثابت نگه دارید")
   }
 
-  /** بخشی از ویدیو که روی صفحه دیده می‌شود (پلاک فقط همین‌جا جستجو می‌شود) */
-  function visibleRoi(): Box | null {
+  /** بخشی از ویدیو که زیر ناحیه‌ی اسکن روی صفحه است (پلاک فقط همین‌جا جستجو می‌شود) */
+  function zoneRoi(): Box | null {
     const c = coverMap()
     if (!c) return null
-    const x = Math.max(0, -c.offX / c.scale), y = Math.max(0, -c.offY / c.scale)
-    return { x, y, w: Math.min(c.vw - x, c.cw / c.scale), h: Math.min(c.vh - y, c.ch / c.scale) }
+    const x = Math.max(0, (c.cw * (1 - ZONE_W) / 2 - c.offX) / c.scale)
+    const y = Math.max(0, (c.ch * (1 - ZONE_H) / 2 - c.offY) / c.scale)
+    return { x, y, w: Math.min(c.vw - x, (c.cw * ZONE_W) / c.scale), h: Math.min(c.vh - y, (c.ch * ZONE_H) / c.scale) }
+  }
+
+  /** پلاکی که لبه‌ی ناحیه آن را بریده (نیمه داخل): خوانده نشود تا ارقام بریده اشتباه خوانده نشوند */
+  function cutByZone(b: Box, roi: Box) {
+    const mx = roi.w * 0.01, my = roi.h * 0.01
+    return b.x <= roi.x + mx || b.y <= roi.y + my || b.x + b.w >= roi.x + roi.w - mx || b.y + b.h >= roi.y + roi.h - my
   }
 
   /** جای کادر روی صفحه در لحظه‌ی now: پلاکِ دنبال‌شده (با پیش‌بینی حرکت) یا کادر ثابت وسط */
@@ -476,11 +494,12 @@ export function PlateScanner({
           // با مدل: پلاک در کل تصویرِ دیده‌شده پیدا و دنبال می‌شود؛ بدون مدل (روش الگو): کادر ثابت
           const tracking = !!(await loadPlateModel())
           if (cancelled) return
-          const roi = tracking ? visibleRoi() : guideRoi()
+          const roi = tracking ? zoneRoi() : guideRoi()
           if (!roi) throw new Error("no frame")
           const capturedAt = performance.now()
-          const read = await readPlate(video, roi, tracking ? { live: true, track: { prefer: trackRef.current } } : { live: true })
+          let read = await readPlate(video, roi, tracking ? { live: true, track: { prefer: trackRef.current } } : { live: true })
           if (cancelled) return
+          if (tracking && read && "plateBox" in read && cutByZone((read as ModelRead).plateBox, roi)) read = null
           if (tracking) {
             const pb = (read as ModelRead | null)?.plateBox
             if (pb) {
@@ -551,7 +570,7 @@ export function PlateScanner({
             setAgreement(cur.agreement)
           }
           if (waiting) setHint("چند پلاک دیده می‌شود؛ روی پلاک موردنظر بزنید")
-          else if (!read) setHint(tracking ? "دوربین را به سمت پلاک بگیرید" : "پلاک را داخل کادر قرار دهید")
+          else if (!read) setHint("پلاک را داخل کادر قرار دهید")
           else if (!read.complete) setHint("کمی نزدیک‌تر بیایید و دوربین را ثابت نگه دارید")
           else setHint("در حال خواندن… ثابت نگه دارید")
 
