@@ -17,7 +17,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { formatToman, toFa, onlyDigits } from "@/lib/format"
+import { formatToman, matchesSearch, toFa, onlyDigits } from "@/lib/format"
 import {
   fetchProducts,
   fetchProductTypes,
@@ -194,14 +194,8 @@ function ProductSearchCombobox({
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({})
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return products.slice(0, 10)
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.description?.toLowerCase().includes(q) ?? false) ||
-        (p.product_type?.name.toLowerCase().includes(q) ?? false),
-    )
+    if (!query.trim()) return products.slice(0, 10)
+    return products.filter((p) => matchesSearch(query, p.name, p.code, p.description, p.product_type?.name))
   }, [products, query])
 
   function updateDropdownPosition() {
@@ -355,8 +349,7 @@ function ProductTypeSearchCombobox({
     if (!q) return productTypes.slice(0, 10)
     return productTypes.filter(
       (t) =>
-        t.name.toLowerCase().includes(q) ||
-        (t.description?.toLowerCase().includes(q) ?? false),
+        matchesSearch(q, t.name, t.description),
     )
   }, [productTypes, query])
 

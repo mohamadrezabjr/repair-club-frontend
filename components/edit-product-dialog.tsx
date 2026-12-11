@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { ProductTypeCombobox } from "@/components/product-type-combobox"
+import { BarcodeField } from "@/components/inventory/barcode-field"
 import { updateProduct } from "@/lib/api"
 import { toEn, onlyDigits } from "@/lib/format"
 import { getApiErrorMessage } from "@/lib/errors"
@@ -37,6 +38,7 @@ export function EditProductDialog({
   const [reorderLevel, setReorderLevel] = useState(product.reorder_level != null ? String(product.reorder_level) : "")
   const [description, setDescription] = useState(product.description ?? "")
   const [code, setCode] = useState(product.code ?? "")
+  const [barcode, setBarcode] = useState(product.barcode ?? "")
   const [location, setLocation] = useState(product.location ?? "")
   const [adjustReason, setAdjustReason] = useState<AdjustReason>("count")
   const [saving, setSaving] = useState(false)
@@ -55,6 +57,7 @@ export function EditProductDialog({
       setReorderLevel(product.reorder_level != null ? String(product.reorder_level) : "")
       setDescription(product.description ?? "")
       setCode(product.code ?? "")
+      setBarcode(product.barcode ?? "")
       setLocation(product.location ?? "")
       setAdjustReason("count")
       setSelectedType(product.product_type ?? null)
@@ -94,6 +97,7 @@ export function EditProductDialog({
         ...(purchasePriceNum > 0 ? { purchase_price: purchasePriceNum } : {}),
         ...(stockNum !== product.stock ? { stock: stockNum, adjust_reason: adjustReason } : {}),
         code: code.trim(),
+        barcode: barcode.trim(),
         location: location.trim(),
         reorder_level: reorderLevel === "" ? null : Number(reorderLevel),
         description: description.trim() || null,
@@ -124,6 +128,8 @@ export function EditProductDialog({
             <Label>نام کالا <span className="text-destructive">*</span></Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="مثلاً: فیلتر روغن" />
           </div>
+
+          <BarcodeField value={barcode} onChange={setBarcode} id={`edit-product-barcode-${product.id}`} />
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

@@ -15,6 +15,7 @@ import {
   Warehouse,
   Wrench,
   Plus,
+  ShoppingCart,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -210,6 +211,11 @@ export function VisitsDashboard() {
             {authLoading ? (
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             ) : null}
+            {hasRole(user?.role, ["admin", "reception", "accountant"]) && (
+              <Button asChild variant="outline" size="sm" className="gap-1.5" title="فروش کالای انبار بدون پذیرش خودرو">
+                <Link href="/sales"><ShoppingCart className="size-4" /><span className="hidden sm:inline">فروش مستقیم</span></Link>
+              </Button>
+            )}
             {hasRole(user?.role, ["admin", "reception"]) && (
               <AddCarDialog onSuccessAction={() => mutate()} openSignal={openNew} />
             )}

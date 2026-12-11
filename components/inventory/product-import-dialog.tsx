@@ -18,6 +18,7 @@ import type { ProductImportResult } from "@/lib/types"
 const COLUMNS = {
   name: ["نام کالا", "نام", "name"],
   code: ["کد کالا", "کد", "code", "پارت نامبر"],
+  barcode: ["بارکد", "barcode", "ean"],
   product_type: ["دسته", "نوع کالا", "نوع", "type"],
   location: ["محل نگهداری", "محل", "قفسه", "location"],
   stock: ["موجودی", "تعداد", "stock"],
@@ -59,6 +60,7 @@ export function ProductImportDialog({
     return records.map((r) => ({
       name: r.name,
       code: r.code,
+      barcode: toEn(r.barcode),
       product_type: r.product_type,
       location: r.location,
       stock: num(r.stock),

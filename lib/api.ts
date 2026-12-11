@@ -666,6 +666,7 @@ export async function createStockEntry(body: StockEntryPayload): Promise<StockEn
 export interface CreateProductPayload {
   name: string
   code?: string
+  barcode?: string
   location?: string
   selling_price: number
   purchase_price?: number | null
@@ -684,6 +685,7 @@ export async function createProduct(body: CreateProductPayload): Promise<Product
 export interface UpdateProductPayload {
   name?: string
   code?: string
+  barcode?: string
   location?: string
   /** علت تغییر موجودی (در کاردکس ثبت می‌شود) */
   adjust_reason?: AdjustReason
@@ -1169,6 +1171,29 @@ export async function sendSmsCampaign(body: {
   filters?: Record<string, unknown>
 }): Promise<SmsCampaignResult> {
   return (await http.post<SmsCampaignResult>("notifications/campaign/", body)).data
+}
+
+// ─── فروش مستقیم (پیشخوان) ──────────────────────────────────────────────────
+export interface CounterSaleBody {
+  items: { product: number; quantity: number; unit_price?: number | null }[]
+  customer?: { phone: string; first_name?: string; last_name?: string } | null
+  discount?: number
+  description?: string | null
+  payment?: { amount: number; method: PaymentMethod; due_date?: string | null; cheque_number?: string | null; bank_name?: string | null } | null
+}
+
+/** فروش کالای انبار بدون خودرو؛ از انبار کم می‌شود و فاکتور و پرداخت مثل ویزیت است */
+export async function createCounterSale(body: CounterSaleBody): Promise<Visit> {
+  return (await http.post<Visit>("garage/counter-sales/", body)).data
+}
+
+export async function fetchCounterSales(date: string): Promise<Visit[]> {
+  return (await http.get<Visit[]>("garage/counter-sales/", { params: { date } })).data
+}
+
+/** لغو فروش: پرداخت‌ها برگشت و کالاها به انبار */
+export async function cancelCounterSale(id: number): Promise<{ cancelled: boolean; refunded: number }> {
+  return (await http.post<{ cancelled: boolean; refunded: number }>(`garage/counter-sales/${id}/cancel/`)).data
 }
 
 // برچسب کالا

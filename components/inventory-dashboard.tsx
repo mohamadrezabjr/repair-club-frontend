@@ -44,7 +44,7 @@ import { BarcodeScanDialog } from "@/components/inventory/barcode-scan-dialog"
 import { downloadFromApi, fetchInventoryReport, fetchProducts, findProductByBarcode } from "@/lib/api"
 import { downloadText, toCsv } from "@/lib/csv"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, toFa } from "@/lib/format"
+import { formatToman, matchesSearch, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import type { InventoryReport, Product } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -52,7 +52,6 @@ import { cn } from "@/lib/utils"
 const LOW_STOCK_THRESHOLD = 5
 const SLOW_OPTIONS = [30, 60, 90, 180]
 
-const norm = (x: string) => x.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/‌/g, " ").toLowerCase()
 
 export function InventoryDashboard() {
   const [query, setQuery] = useState("")
@@ -63,6 +62,8 @@ export function InventoryDashboard() {
   const [importOpen, setImportOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
+  /** بارکد ناشناخته‌ی اسکن‌شده → فرم کالای جدید با همین بارکد */
+  const [newBarcode, setNewBarcode] = useState<string | null>(null)
 
   /** برچسب اسکن‌شده (دوربین یا بارکدخوان USB که کد را تایپ و Enter می‌زند) → کاردکس کالا */
   async function openByBarcode(code: string) {
@@ -74,7 +75,12 @@ export function InventoryDashboard() {
         setLedgerFor(p)
       } else {
         setQuery(code)
-        toast.error(`کالایی با برچسب «${code}» پیدا نشد`)
+        // بارکد ناشناخته: همان‌جا کالای جدید با این بارکد تعریف شود
+        // (برای اختصاص به کالای موجود: «ویرایش» همان کالا ← اسکن بارکد)
+        toast.error(`کالایی با بارکد «${code}» پیدا نشد`, {
+          action: { label: "تعریف کالای جدید", onClick: () => { setQuery(""); setNewBarcode(code) } },
+          duration: 8000,
+        })
       }
     } catch (e) {
       toast.error(getApiErrorMessage(e))
@@ -99,11 +105,8 @@ export function InventoryDashboard() {
   }
 
   const filtered = useMemo(() => {
-    const q = norm(query.trim())
-    const list = q
-      ? products.filter((p) =>
-          [p.name, p.code, p.location, p.product_type?.name ?? ""].some((f) => norm(f ?? "").includes(q)),
-        )
+    const list = query.trim()
+      ? products.filter((p) => matchesSearch(query, p.name, p.code, p.barcode, p.location, p.product_type?.name))
       : products
     return [...list].sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name, "fa"))
   }, [products, query])
@@ -418,7 +421,9 @@ export function InventoryDashboard() {
         />
       )}
       <ProductImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={refresh} />
-      <BarcodeScanDialog open={scanOpen} onOpenChange={setScanOpen} onDetected={openByBarcode} />
+      <AddProductDialog open={newBarcode !== null} onOpenChange={(o) => { if (!o) setNewBarcode(null) }}
+        initialBarcode={newBarcode ?? undefined} onSuccess={refresh} />
+      <BarcodeScanDialog open={scanOpen} onOpenChange={setScanOpen} onDetected={(c) => { void openByBarcode(c) }} />
     </div>
   )
 }

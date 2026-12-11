@@ -31,8 +31,13 @@ export function code128Widths(value: string): number[] {
   return all.flatMap((c) => [...PATTERNS[c]].map(Number))
 }
 
-/** مقدار بارکد یک کالا: کد کالا اگر اسکی باشد، وگرنه «RC-<شناسه>» (کد کالا الزامی نیست) */
-export function productBarcodeValue(p: { id: number; code?: string | null }): string {
+/**
+ * مقدار بارکد برچسب یک کالا: بارکد کارخانه‌ای (اگر ثبت شده)، وگرنه کد کالا اگر اسکی باشد،
+ * وگرنه «RC-<شناسه>». هر سه با اسکن به همان کالا می‌رسند.
+ */
+export function productBarcodeValue(p: { id: number; code?: string | null; barcode?: string | null }): string {
+  const barcode = (p.barcode ?? "").trim()
+  if (isCode128Safe(barcode)) return barcode
   const code = (p.code ?? "").trim()
   return isCode128Safe(code) ? code : `RC-${p.id}`
 }

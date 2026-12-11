@@ -54,9 +54,14 @@ function Invoice({ visitId }: { visitId: number }) {
 
   const car = visit.car
   const owner = car?.owner
-  const ownerName = [owner?.profile?.first_name, owner?.profile?.last_name].filter(Boolean).join(" ")
+  // فروش مستقیم: خودرو ندارد؛ مشتری (اگر ثبت شده) جدا می‌آید
+  const isCounter = visit.kind === "counter"
+  const ownerName = isCounter
+    ? visit.customer?.name ?? ""
+    : [owner?.profile?.first_name, owner?.profile?.last_name].filter(Boolean).join(" ")
+  const ownerPhone = isCounter ? visit.customer?.phone : owner?.phone
   const plate = car ? `${toFa(String(car.plate_first).padStart(2, "0"))} ${car.plate_letter} ${toFa(String(car.plate_second).padStart(3, "0"))} - ${toFa(String(car.plate_region).padStart(2, "0"))}` : "—"
-  const title = isEstimate ? "پیش‌فاکتور (برآورد هزینه)" : "فاکتور فروش خدمات و قطعات"
+  const title = isEstimate ? "پیش‌فاکتور (برآورد هزینه)" : isCounter ? "فاکتور فروش کالا" : "فاکتور فروش خدمات و قطعات"
 
   let row = 0
   return (
@@ -90,18 +95,22 @@ function Invoice({ visitId }: { visitId: number }) {
             <p className="text-lg font-bold">{title}</p>
             {!isEstimate && <p>شماره: {visit.invoice_number ? toFa(visit.invoice_number) : "—"}</p>}
             <p>تاریخ: {formatJalaliDate(isEstimate ? new Date().toISOString() : visit.delivered_at || visit.created_at)}</p>
-            <p>شماره پذیرش: {toFa(visit.id)}</p>
+            {!isCounter && <p>شماره پذیرش: {toFa(visit.id)}</p>}
           </div>
         </header>
 
         {/* مشخصات */}
         <section className="grid grid-cols-2 gap-x-6 gap-y-1 border-b border-black/30 py-3 text-sm">
           <p>نام مشتری: <b>{ownerName || "—"}</b></p>
-          <p>تلفن: <b>{owner?.phone ? toFa(owner.phone) : "—"}</b></p>
-          <p>خودرو: <b>{[car?.model?.make, car?.model?.model].filter(Boolean).join(" ") || "—"}</b></p>
-          <p>پلاک: <b dir="rtl">{plate}</b></p>
-          <p>کیلومتر ورود: <b>{visit.current_mileage ? toFa(visit.current_mileage.toLocaleString("en-US")) : "—"}</b></p>
-          <p>سرویس بعدی: <b>{visit.next_mileage ? `${toFa(visit.next_mileage.toLocaleString("en-US"))} کیلومتر` : "—"}</b></p>
+          <p>تلفن: <b>{ownerPhone ? toFa(ownerPhone) : "—"}</b></p>
+          {!isCounter && (
+            <>
+              <p>خودرو: <b>{[car?.model?.make, car?.model?.model].filter(Boolean).join(" ") || "—"}</b></p>
+              <p>پلاک: <b dir="rtl">{plate}</b></p>
+              <p>کیلومتر ورود: <b>{visit.current_mileage ? toFa(visit.current_mileage.toLocaleString("en-US")) : "—"}</b></p>
+              <p>سرویس بعدی: <b>{visit.next_mileage ? `${toFa(visit.next_mileage.toLocaleString("en-US"))} کیلومتر` : "—"}</b></p>
+            </>
+          )}
         </section>
 
         {/* اقلام */}

@@ -115,7 +115,7 @@ export function DayReportPanel({ initialDay }: { initialDay?: string } = {}) {
   const empty = useMemo(() => {
     if (!data) return false
     const t = data.totals
-    return !t.admitted && !t.delivered && !data.services.length && !data.products.length && !data.payments.length &&
+    return !t.admitted && !t.delivered && !data.counter_sales.length && !data.services.length && !data.products.length && !data.payments.length &&
       !data.expenses.length && !data.other_income.length && !data.purchases.length && !data.supplier_payments.length &&
       !data.cheques_due.length && !data.cheques_cleared.length
   }, [data])
@@ -262,6 +262,22 @@ export function DayReportPanel({ initialDay }: { initialDay?: string } = {}) {
                   ) : (
                     <p className="text-xs text-muted-foreground">{carTab === "delivered" ? "خودرویی تحویل نشد." : "خودرویی پذیرش نشد."}</p>
                   )}
+                </Section>
+              )}
+
+              {data.counter_sales.length > 0 && (
+                <Section title="فروش مستقیم (بدون خودرو)" icon={Package} count={data.counter_sales.length}>
+                  <Table head={["فاکتور", "اقلام", "مبلغ", "مانده"]}
+                    rows={data.counter_sales.map((v) => [
+                      <button key="i" type="button" className="text-right underline-offset-2 hover:underline" onClick={() => showVisit(v.visit_id)}>
+                        {v.invoice_number ? toFa(v.invoice_number) : `#${toFa(v.visit_id)}`}
+                        {v.customer && <span className="block text-xs text-muted-foreground">{v.customer}</span>}
+                      </button>,
+                      <span key="it" className="text-xs">{v.items.join("، ")}</span>,
+                      formatToman(v.total),
+                      <span key="b" className={v.balance > 0 ? "text-destructive" : "text-muted-foreground"}>{v.balance > 0 ? formatToman(v.balance) : "—"}</span>,
+                    ])}
+                    foot={["جمع", "", formatToman(t.counter_amount), ""]} />
                 </Section>
               )}
 

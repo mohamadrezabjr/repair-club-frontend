@@ -19,7 +19,7 @@ import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import { fetchDebtorCustomers, fetchVisit } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
+import { formatToman, matchesSearch, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import { cn } from "@/lib/utils"
 import type { DebtorCustomer, DebtorCustomersResponse, DebtorVisit, Visit } from "@/lib/types"
@@ -52,8 +52,7 @@ export function DebtorsPanel({ onChanged }: { onChanged?: () => void }) {
     const term = q.trim().replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
     const filtered = term
       ? list.filter((c) =>
-          (c.name ?? "").includes(term) ||
-          c.phone.includes(term) ||
+          matchesSearch(q, c.name, c.phone) ||
           c.visits.some((v) => v.car && `${v.car.plate_first}${v.car.plate_letter}${v.car.plate_second}${v.car.plate_region}`.includes(term.replace(/\s/g, ""))),
         )
       : list
@@ -201,6 +200,7 @@ export function DebtorsPanel({ onChanged }: { onChanged?: () => void }) {
                             <span className="font-medium">{formatJalaliDate(v.created_at)}</span>
                             {v.invoice_number && <span className="text-xs text-muted-foreground">فاکتور {toFa(v.invoice_number)}</span>}
                             {v.car && <span className="text-xs text-muted-foreground">پلاک {plateText(v.car)}{v.car.model ? ` · ${v.car.model}` : ""}</span>}
+                            {v.kind === "counter" && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">فروش مستقیم</span>}
                             {!v.delivered && (
                               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{VISIT_STATUS_LABEL[v.status]} — در جمع بدهی نیست</span>
                             )}

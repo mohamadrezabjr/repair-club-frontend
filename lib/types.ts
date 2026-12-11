@@ -102,6 +102,8 @@ export interface Product {
   name: string
   /** کد فنی / پارت‌نامبر */
   code: string
+  /** بارکد کارخانه‌ای بسته‌بندی (خالی = ندارد؛ یکتا) */
+  barcode?: string
   /** محل نگهداری (قفسه / ردیف) */
   location: string
   description: string | null
@@ -156,6 +158,10 @@ export interface ServiceOrder {
 
 export interface Visit {
   id: number
+  /** service: پذیرش خودرو · counter: فروش مستقیم کالای انبار (بدون خودرو) */
+  kind?: "service" | "counter"
+  /** مشتریِ فروش مستقیم (در پذیرش خودرو، مالک خودرو) */
+  customer?: { id: string; phone: string; name: string | null } | null
   car: Car | null
   service_orders: ServiceOrder[]
   product_orders: ProductOrder[]
@@ -568,6 +574,7 @@ export interface Debtor {
 /** بدهکاران به تفکیک مشتری (accounting/debtors/customers/) */
 export interface DebtorVisit {
   visit_id: number
+  kind?: "service" | "counter"
   invoice_number: number | null
   status: VisitStatus
   /** فقط ویزیت‌های تحویل‌شده بدهی حساب می‌شوند؛ بقیه هنوز در تعمیرگاه‌اند */
@@ -701,9 +708,13 @@ export interface DayReport {
     new_debt: number
     admitted: number
     delivered: number
+    counter_sales: number
+    counter_amount: number
   }
   admitted: DayVisitRow[]
   delivered: DayVisitRow[]
+  /** فروش مستقیم کالای انبار (بدون خودرو) */
+  counter_sales: DayVisitRow[]
   services: { title: string; count: number; revenue: number; staff: string[] }[]
   service_rows: { title: string; price: number; status: string; staff: string[]; visit_id: number | null; plate: string | null }[]
   staff: { name: string; services: number; revenue: number }[]

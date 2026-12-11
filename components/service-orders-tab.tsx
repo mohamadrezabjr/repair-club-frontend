@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { formatToman, toFa, SERVICE_ORDER_STATUS_LABEL as SERVICE_ORDER_STATUS_LABEL_SHARED, onlyDigits } from "@/lib/format"
+import { formatToman, matchesSearch, toFa, SERVICE_ORDER_STATUS_LABEL as SERVICE_ORDER_STATUS_LABEL_SHARED, onlyDigits } from "@/lib/format"
 import {
   fetchServices,
   fetchStaff,
@@ -290,13 +290,8 @@ function ServiceSearchCombobox({
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({})
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return services.slice(0, 10)
-    return services.filter(
-      (s) =>
-        s.title.toLowerCase().includes(q) ||
-        (s.description?.toLowerCase().includes(q) ?? false),
-    )
+    if (!query.trim()) return services.slice(0, 10)
+    return services.filter((s) => matchesSearch(query, s.title, s.description))
   }, [services, query])
 
   function updateDropdownPosition() {

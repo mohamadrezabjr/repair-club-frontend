@@ -11,6 +11,33 @@ export function toEn(input: string): string {
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
 }
 
+/**
+ * یکسان‌سازی متن فارسی برای جستجو: «ي/ى» عربی ← «ی»، «ك» ← «ک»، «ة» ← «ه»، «أ/إ» ← «ا»،
+ * حذف اعراب و کشیده، نیم‌فاصله و فاصله‌های پیاپی ← یک فاصله، ارقام فارسی/عربی ← لاتین، حروف کوچک.
+ * بعضی صفحه‌کلیدها (عربیِ ویندوز، بعضی گوشی‌ها) «ي» و «ك» عربی تایپ می‌کنند که شبیه فارسی است
+ * ولی نویسه‌ی دیگری است؛ بدون این، جستجوی «فیلتر» با «ي» هیچ نتیجه‌ای نمی‌داد.
+ */
+export function normalizeFa(input: string | null | undefined): string {
+  return toEn(input ?? "")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/ة/g, "ه")
+    .replace(/[أإ]/g, "ا")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "") // اعراب و کشیده
+    .replace(/[\u200C\u200D\u200E\u200F\u00A0]/g, " ") // نیم‌فاصله و نویسه‌های نامرئی
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+}
+
+/** آیا یکی از فیلدها شامل عبارت جستجو هست؟ (با یکسان‌سازی فارسی؛ هر کلمه جدا، به هر ترتیبی) */
+export function matchesSearch(query: string, ...fields: (string | null | undefined)[]): boolean {
+  const words = normalizeFa(query).split(" ").filter(Boolean)
+  if (!words.length) return true
+  const hay = normalizeFa(fields.filter(Boolean).join(" "))
+  return words.every((w) => hay.includes(w))
+}
+
 /** فقط ارقام لاتین را نگه می‌دارد (ارقام فارسی/عربی اول تبدیل می‌شوند). */
 export function onlyDigits(input: string): string {
   return toEn(input).replace(/\D/g, "")

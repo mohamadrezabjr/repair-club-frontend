@@ -26,6 +26,7 @@ import {
   Wallet,
   Wrench,
   type LucideIcon,
+  ShoppingCart,
 } from "lucide-react"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -54,6 +55,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "حسابداری", short: "حساب", href: "/accounting", icon: Wallet, roles: SECTION_ROLES.accounting, match: (p) => p.startsWith("/accounting") },
   { label: "مشتریان", short: "مشتری", href: "/customers", icon: Contact, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/customers") },
   { label: "انبار و قطعات", short: "انبار", href: "/inventory", icon: Package, roles: SECTION_ROLES.inventory, match: (p) => p.startsWith("/inventory") },
+  { label: "فروش مستقیم", short: "فروش", href: "/sales", icon: ShoppingCart, roles: ["admin", "reception", "accountant"], match: (p) => p.startsWith("/sales") },
   { label: "حقوق و دستمزد", short: "حقوق", href: "/payroll", icon: Banknote, roles: SECTION_ROLES.accounting, match: (p) => p.startsWith("/payroll") },
   { label: "ورود سوابق قبلی", short: "سوابق", href: "/garage/import", icon: FileClock, roles: ["admin", "reception", "accountant"], match: (p) => p.startsWith("/garage/import") },
   { label: "سابقه‌ی تغییرات", short: "سابقه", href: "/audit", icon: History, roles: SECTION_ROLES.admin, match: (p) => p.startsWith("/audit") },

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Loader2, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -15,13 +15,35 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { ProductTypeCombobox } from "@/components/product-type-combobox"
+import { BarcodeField } from "@/components/inventory/barcode-field"
 import { createProduct } from "@/lib/api"
 import { toEn, onlyDigits } from "@/lib/format"
 import { getApiErrorMessage } from "@/lib/errors"
 import type { ProductType } from "@/lib/types"
 
-export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
-  const [open, setOpen] = useState(false)
+export function AddProductDialog({
+  onSuccess,
+  open: openProp,
+  onOpenChange,
+  initialBarcode,
+}: {
+  onSuccess?: () => void
+  /** کنترل بیرونی (مثلاً باز شدن از اسکن بارکد ناشناخته در انبار) */
+  open?: boolean
+  onOpenChange?: (o: boolean) => void
+  /** بارکد از پیش پرشده */
+  initialBarcode?: string
+}) {
+  const [innerOpen, setInnerOpen] = useState(false)
+  const open = openProp ?? innerOpen
+  const setOpen = (o: boolean) => {
+    if (openProp === undefined) setInnerOpen(o)
+    onOpenChange?.(o)
+  }
+  const [barcode, setBarcode] = useState("")
+  useEffect(() => {
+    if (open && initialBarcode) setBarcode(initialBarcode)
+  }, [open, initialBarcode])
   const [name, setName] = useState("")
   const [price, setPrice] = useState("")
   const [purchasePrice, setPurchasePrice] = useState("")
@@ -44,6 +66,7 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
     setReorderLevel("")
     setDescription("")
     setCode("")
+    setBarcode("")
     setLocation("")
     setSelectedType(null)
     setNewTypeName("")
@@ -78,6 +101,7 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
         description: description.trim() || null,
         product_type: productType,
         code: code.trim(),
+        barcode: barcode.trim(),
         location: location.trim(),
       })
       toast.success("کالا اضافه شد")
@@ -93,10 +117,13 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset() }}>
-      <DialogTrigger render={<Button size="sm" variant="outline" className="gap-1.5" />}>
-        <Plus className="size-4" />
-        کالای جدید
-      </DialogTrigger>
+      {/* با کنترل بیرونی دکمه‌ی خودش را ندارد */}
+      {openProp === undefined && (
+        <DialogTrigger render={<Button size="sm" variant="outline" className="gap-1.5" />}>
+          <Plus className="size-4" />
+          کالای جدید
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" dir="rtl">
         <DialogHeader className="text-right">
           <DialogTitle>افزودن کالای جدید</DialogTitle>
@@ -107,6 +134,8 @@ export function AddProductDialog({ onSuccess }: { onSuccess?: () => void }) {
             <Label>نام کالا <span className="text-destructive">*</span></Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="مثلاً: فیلتر روغن" />
           </div>
+
+          <BarcodeField value={barcode} onChange={setBarcode} id="add-product-barcode" />
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
