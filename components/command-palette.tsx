@@ -29,6 +29,8 @@ import {
   type LucideIcon,
   UserRound,
   ShoppingCart,
+  Wrench,
+  MessageSquareText,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { useAuth } from "@/components/auth-provider"
@@ -61,6 +63,8 @@ const ACTIONS: Action[] = [
   { id: "accounting", label: "حسابداری — خلاصه‌ی ماه", keywords: "حسابداری درآمد هزینه تراکنش چک", icon: Wallet, href: "/accounting", roles: SECTION_ROLES.accounting },
   { id: "cheques", label: "چک‌ها", keywords: "چک سررسید پاس", icon: Banknote, href: "/accounting", roles: SECTION_ROLES.accounting },
   { id: "transactions", label: "تراکنش‌ها و هزینه‌ها", keywords: "تراکنش هزینه درآمد خرج", icon: ReceiptText, href: "/accounting", roles: SECTION_ROLES.accounting },
+  { id: "sms-settings", label: "تنظیمات پیامک", hint: "خودکار / با تأیید / خاموش برای هر مرحله", keywords: "پیامک اس ام اس sms تنظیمات ارسال خودکار تایید", icon: MessageSquareText, href: "/settings/sms", roles: ["admin"] },
+  { id: "services-catalog", label: "فهرست سرویس‌ها", hint: "سرویس‌ها و دسته‌بندی آن‌ها", keywords: "سرویس فهرست دسته بندی اجرت تعویض روغن", icon: Wrench, href: "/garage/services", roles: SECTION_ROLES.garage },
   { id: "inventory", label: "انبار و موجودی", keywords: "انبار موجودی کالا قطعه", icon: Package, href: "/inventory", roles: SECTION_ROLES.inventory },
   { id: "restock", label: "ورود کالا به انبار", keywords: "ورود کالا خرید شارژ موجودی تامین", icon: PackagePlus, href: "/inventory", roles: ["admin"] },
   { id: "import-history", label: "ورود سوابق قبلی", hint: "سرویس‌های قدیمی با تاریخ خودشان (تکی یا از اکسل)", keywords: "ورود سوابق قبلی قدیمی اکسل دفتر import تاریخچه", icon: FileClock, href: "/garage/import", roles: ["admin", "reception", "accountant"] },

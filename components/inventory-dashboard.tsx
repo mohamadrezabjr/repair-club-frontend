@@ -41,7 +41,12 @@ import { ProductLedgerSheet } from "@/components/inventory/product-ledger-sheet"
 import { StockAdjustDialog } from "@/components/inventory/stock-adjust-dialog"
 import { ProductImportDialog } from "@/components/inventory/product-import-dialog"
 import { BarcodeScanDialog } from "@/components/inventory/barcode-scan-dialog"
-import { downloadFromApi, fetchInventoryReport, fetchProducts, findProductByBarcode } from "@/lib/api"
+import { CategoryManagerDialog } from "@/components/category-manager-dialog"
+import { CategoryChip } from "@/components/category-chip"
+import {
+  createProductType, deleteProductType, downloadFromApi, fetchInventoryReport, fetchProductTypes, fetchProducts,
+  findProductByBarcode, renameProductType,
+} from "@/lib/api"
 import { downloadText, toCsv } from "@/lib/csv"
 import { getApiErrorMessage } from "@/lib/errors"
 import { formatToman, matchesSearch, toFa } from "@/lib/format"
@@ -64,6 +69,10 @@ export function InventoryDashboard() {
   const [scanOpen, setScanOpen] = useState(false)
   /** بارکد ناشناخته‌ی اسکن‌شده → فرم کالای جدید با همین بارکد */
   const [newBarcode, setNewBarcode] = useState<string | null>(null)
+  /** فیلتر دسته: null = همه، "none" = بدون دسته */
+  const [cat, setCat] = useState<number | "none" | null>(null)
+  const [catsOpen, setCatsOpen] = useState(false)
+  const { data: productTypes = [], mutate: mutateTypes } = useSWR("product-types", fetchProductTypes, { revalidateOnFocus: false })
 
   /** برچسب اسکن‌شده (دوربین یا بارکدخوان USB که کد را تایپ و Enter می‌زند) → کاردکس کالا */
   async function openByBarcode(code: string) {
@@ -102,14 +111,44 @@ export function InventoryDashboard() {
   function refresh() {
     mutateReport()
     mutateProducts()
+    mutateTypes()
   }
 
+  /** دسته‌ها با تعداد کالا، موجودی و ارزش هر دسته (برای چیپ‌ها و خلاصه) */
+  const categories = useMemo(() => {
+    const stat = new Map<number, { items: number; units: number; value: number }>()
+    let none = 0
+    for (const p of products) {
+      const id = p.product_type?.id
+      if (id == null) { none++; continue }
+      const s = stat.get(id) ?? { items: 0, units: 0, value: 0 }
+      s.items++
+      s.units += Math.max(p.stock, 0)
+      s.value += Math.max(p.stock, 0) * (p.purchase_price ?? 0)
+      stat.set(id, s)
+    }
+    const list = productTypes
+      .map((t) => ({ id: t.id, name: t.name, ...(stat.get(t.id) ?? { items: 0, units: 0, value: 0 }) }))
+      .sort((a, b) => b.items - a.items || a.name.localeCompare(b.name, "fa"))
+    return { list, none }
+  }, [products, productTypes])
+
   const filtered = useMemo(() => {
-    const list = query.trim()
-      ? products.filter((p) => matchesSearch(query, p.name, p.code, p.barcode, p.location, p.product_type?.name))
-      : products
+    let list = cat === null ? products
+      : products.filter((p) => (cat === "none" ? !p.product_type : p.product_type?.id === cat))
+    if (query.trim()) list = list.filter((p) => matchesSearch(query, p.name, p.code, p.barcode, p.location, p.product_type?.name))
     return [...list].sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name, "fa"))
-  }, [products, query])
+  }, [products, query, cat])
+  const catSummary = useMemo(() => {
+    if (cat === null) return null
+    const inStock = filtered.filter((p) => p.stock > 0)
+    return {
+      items: filtered.length,
+      inStock: inStock.length,
+      units: inStock.reduce((s, p) => s + p.stock, 0),
+      value: inStock.reduce((s, p) => s + p.stock * (p.purchase_price ?? 0), 0),
+    }
+  }, [cat, filtered])
   const shown = useShowMore(filtered, 30, query)
 
   const lowStockIds = new Set((report?.low_stock ?? []).map((l) => l.id))
@@ -260,6 +299,31 @@ export function InventoryDashboard() {
               </div>
               <div className="flex items-center gap-2 sm:hidden">{actions}</div>
             </div>
+
+            {/* دسته‌ها: روی هر دسته بزنید تا فقط کالاهای همان دسته (مثلاً همه‌ی فیلتر روغن‌ها) دیده شوند */}
+            {products.length > 0 && (
+              <div className="flex items-center gap-2">
+                <div className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="دسته‌ها">
+                  <CategoryChip active={cat === null} onClick={() => setCat(null)} label="همه" count={products.length} />
+                  {categories.list.filter((c) => c.items > 0).map((c) => (
+                    <CategoryChip key={c.id} active={cat === c.id} onClick={() => setCat(cat === c.id ? null : c.id)} label={c.name} count={c.items} />
+                  ))}
+                  {categories.none > 0 && (
+                    <CategoryChip active={cat === "none"} onClick={() => setCat(cat === "none" ? null : "none")} label="بدون دسته" count={categories.none} muted />
+                  )}
+                </div>
+                <Button variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={() => setCatsOpen(true)}>
+                  <Tags className="size-4" /> <span className="hidden sm:inline">دسته‌ها</span>
+                </Button>
+              </div>
+            )}
+            {catSummary && (
+              <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                <b>{toFa(catSummary.items)}</b> کالا در این دسته
+                {" · "}<b>{toFa(catSummary.inStock)}</b> کالای موجود با <b>{toFa(catSummary.units)}</b> عدد
+                {catSummary.value > 0 && <>{" · "}ارزش خرید <b>{formatToman(catSummary.value)}</b></>}
+              </p>
+            )}
 
             {isLoading ? (
               <div className="flex items-center justify-center py-20"><Loader2 className="size-8 animate-spin text-muted-foreground" /></div>
@@ -421,6 +485,17 @@ export function InventoryDashboard() {
         />
       )}
       <ProductImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={refresh} />
+      <CategoryManagerDialog
+        open={catsOpen}
+        onOpenChange={setCatsOpen}
+        title="دسته‌بندی کالاها"
+        unit="کالا"
+        items={categories.list.map((c) => ({ id: c.id, name: c.name, count: c.items }))}
+        onCreate={createProductType}
+        onRename={renameProductType}
+        onDelete={async (id) => { await deleteProductType(id); if (cat === id) setCat(null) }}
+        onChanged={refresh}
+      />
       <AddProductDialog open={newBarcode !== null} onOpenChange={(o) => { if (!o) setNewBarcode(null) }}
         initialBarcode={newBarcode ?? undefined} onSuccess={refresh} />
       <BarcodeScanDialog open={scanOpen} onOpenChange={setScanOpen} onDetected={(c) => { void openByBarcode(c) }} />
@@ -500,7 +575,9 @@ function ProductRow({
       </button>
 
       <div className="text-left md:text-center">
-        {product.stock <= 0 ? (
+        {product.stock <= 0 && product.stocked === false ? (
+          <Badge className="border-border bg-muted text-muted-foreground" title="فقط برای سوابق قبلی تعریف شده؛ در انبار نگه‌داری نمی‌شود">فقط سوابق</Badge>
+        ) : product.stock <= 0 ? (
           <Badge className="border-destructive/40 bg-destructive/10 text-destructive">ناموجود</Badge>
         ) : isLow ? (
           <Badge className="border-chart-3/40 bg-chart-3/10 text-chart-3">{toFa(product.stock)} عدد</Badge>

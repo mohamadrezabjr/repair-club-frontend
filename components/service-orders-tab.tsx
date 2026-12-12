@@ -36,7 +36,8 @@ import {
 } from "@/lib/api"
 import type { ProductOrder, Service, ServiceOrder, ServiceOrderStatus, Staff, Visit } from "@/lib/types"
 import { getApiErrorMessage } from "@/lib/errors"
-import { updateVisit, fetchProducts } from "@/lib/api"
+import { updateVisit, fetchProducts, fetchServiceCategories } from "@/lib/api"
+import { CategoryInput } from "@/components/category-input"
 
 // ─── ثوابت ──────────────────────────────────────────────────────────────────
 
@@ -440,6 +441,7 @@ const EMPTY_NEW_SERVICE = {
   serviceDesc: "",
   basePrice: "",
   mileageInterval: "",
+  category: "",
 }
 
 function AddServiceOrderDialog({
@@ -452,6 +454,7 @@ function AddServiceOrderDialog({
   // ── قطعات پیشنهادی سرویس (بر اساس «قطعات لازم» تعریف‌شده روی سرویس) ──
   const [suggestedQty, setSuggestedQty] = useState<Record<number, number>>({})
   const { data: allProducts = [] } = useSWR(open ? "inventory-products" : null, fetchProducts, { revalidateOnFocus: false })
+  const { data: serviceCats = [] } = useSWR(open ? "service-categories" : null, fetchServiceCategories, { revalidateOnFocus: false })
   // جستجو
   const [query, setQuery] = useState("")
   const [selectedService, setSelectedService] = useState<Service | null>(null)
@@ -559,6 +562,7 @@ function AddServiceOrderDialog({
             : null,
           car_model: null,
           products_needed: [],
+          category: newServiceForm.category.trim() ? { id: null, name: newServiceForm.category.trim() } : null,
         },
         title: orderFields.title.trim() || null,
         extra_description: orderFields.extraDesc.trim() || null,
@@ -744,6 +748,18 @@ function AddServiceOrderDialog({
                     placeholder="۵۰۰۰"
                   />
                 </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>
+                  دسته‌بندی{" "}
+                  <span className="text-xs text-muted-foreground">(اختیاری)</span>
+                </Label>
+                <CategoryInput
+                  value={newServiceForm.category}
+                  onChange={(v) => setNs("category", v)}
+                  options={serviceCats}
+                  placeholder="مثلاً روغن و فیلتر"
+                />
               </div>
             </div>
           )}

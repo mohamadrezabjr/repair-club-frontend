@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Wallet,
   Wrench,
+  MessageSquareText,
   type LucideIcon,
   ShoppingCart,
 } from "lucide-react"
@@ -33,6 +34,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { useAuth } from "@/components/auth-provider"
 import { StaffManagementDialog } from "@/components/staff-management-dialog"
 import { StaffUsersDialog } from "@/components/staff-users-dialog"
+import { PendingSmsCenter } from "@/components/pending-sms-center"
 import { CommandPalette } from "@/components/command-palette"
 import { hasRole, ROLE_LABEL, SECTION_ROLES } from "@/lib/roles"
 import { cn } from "@/lib/utils"
@@ -54,6 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "جستجوی ویزیت‌ها", short: "جستجو", href: "/garage/history", icon: Search, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/garage/history") },
   { label: "حسابداری", short: "حساب", href: "/accounting", icon: Wallet, roles: SECTION_ROLES.accounting, match: (p) => p.startsWith("/accounting") },
   { label: "مشتریان", short: "مشتری", href: "/customers", icon: Contact, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/customers") },
+  { label: "فهرست سرویس‌ها", short: "سرویس‌ها", href: "/garage/services", icon: Wrench, roles: SECTION_ROLES.garage, match: (p) => p.startsWith("/garage/services") },
   { label: "انبار و قطعات", short: "انبار", href: "/inventory", icon: Package, roles: SECTION_ROLES.inventory, match: (p) => p.startsWith("/inventory") },
   { label: "فروش مستقیم", short: "فروش", href: "/sales", icon: ShoppingCart, roles: ["admin", "reception", "accountant"], match: (p) => p.startsWith("/sales") },
   { label: "حقوق و دستمزد", short: "حقوق", href: "/payroll", icon: Banknote, roles: SECTION_ROLES.accounting, match: (p) => p.startsWith("/payroll") },
@@ -124,6 +127,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="pt-4">
               <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground">مدیریت</p>
               <StaffManagementDialog />
+              <Link
+                href="/settings/sms"
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted",
+                  pathname.startsWith("/settings/sms") && "bg-primary/10 text-primary",
+                )}
+              >
+                <MessageSquareText className="size-4" /> تنظیمات پیامک
+              </Link>
               {user?.role === "admin" && (
                 <StaffUsersDialog
                   trigger={
@@ -215,6 +227,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
             {user?.role === "admin" && <StaffManagementDialog />}
             {user?.role === "admin" && (
+              <Link href="/settings/sms" onClick={() => setMoreOpen(false)}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted">
+                <MessageSquareText className="size-4" /> تنظیمات پیامک
+              </Link>
+            )}
+            {user?.role === "admin" && (
               <StaffUsersDialog
                 trigger={
                   <button className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted">
@@ -229,6 +247,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {/* پیامک‌های «با تأیید»: دکمه‌ی شناور فقط وقتی پیامکی منتظر است */}
+      {hasRole(user?.role, SECTION_ROLES.garage) && <PendingSmsCenter isAdmin={user?.role === "admin"} />}
     </div>
   )
 }

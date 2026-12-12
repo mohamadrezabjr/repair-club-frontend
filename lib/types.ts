@@ -91,10 +91,28 @@ export interface Car {
   plate_number: string
 }
 
+/** دسته‌بندی کالا (در کد قدیمی «نوع کالا») */
 export interface ProductType {
   id: number
   name: string
   description: string | null
+}
+
+/** دسته‌بندی سرویس */
+export interface ServiceCategory {
+  id: number
+  name: string
+}
+
+/** ردیف «فروش به تفکیک دسته» در گزارش‌ها (مبلغ ردیف‌ها، قبل از تخفیف کل فاکتور) */
+export interface CategorySales {
+  category_id: number | null
+  name: string
+  revenue: number
+  count?: number
+  quantity?: number
+  cost?: number
+  profit?: number
 }
 
 export interface Product {
@@ -104,6 +122,8 @@ export interface Product {
   code: string
   /** بارکد کارخانه‌ای بسته‌بندی (خالی = ندارد؛ یکتا) */
   barcode?: string
+  /** false = فقط برای سوابق قبلی تعریف شده؛ در انبار نگه‌داری نمی‌شود (با ورود موجودی true می‌شود) */
+  stocked?: boolean
   /** محل نگهداری (قفسه / ردیف) */
   location: string
   description: string | null
@@ -140,6 +160,9 @@ export interface Service {
   base_price: number | null
   products_needed: ProductType[]
   mileage_interval: number | null
+  category?: ServiceCategory | null
+  /** تعداد دفعات استفاده (فقط در فهرست سرویس‌ها) */
+  order_count?: number
 }
 
 export interface ServiceOrder {
@@ -534,8 +557,27 @@ export interface VisitImportRow {
   manufacturing_year?: number | string | null
   mileage?: number | string | null
   next_mileage?: number | string | null
-  services: { title: string; price: number | string }[]
-  parts: { title?: string; product_id?: number | null; quantity: number | string; unit_price?: number | string | null; unit_purchase_price?: number | string | null }[]
+  services: {
+    title: string
+    price: number | string
+    /** سرویس فهرست */
+    service_id?: number | null
+    /** ساخت سرویس جدید در فهرست با این دسته */
+    new_service?: boolean
+    category?: string
+  }[]
+  parts: {
+    title?: string
+    product_id?: number | null
+    quantity: number | string
+    /** قیمت فروش آن موقع */
+    unit_price?: number | string | null
+    /** قیمت خرید آن موقع (اختیاری) */
+    unit_purchase_price?: number | string | null
+    /** ساخت کالای جدید (موجودی ۰، «فقط سوابق») با این دسته */
+    new_product?: boolean
+    category?: string
+  }[]
   discount?: number | string | null
   /** خالی = تسویه‌ی کامل */
   paid_amount?: number | string | null
@@ -647,6 +689,8 @@ export interface TrendPoint {
 }
 
 export interface TopItems {
+  service_categories?: CategorySales[]
+  product_categories?: CategorySales[]
   services: { title: string; count: number; revenue: number }[]
   products: { product_id: number | null; name: string; quantity: number; revenue: number; cost: number; profit: number }[]
 }
@@ -1090,4 +1134,41 @@ export interface ChartData {
   }
   by_model: { name: string; revenue: number; cost: number; profit: number; visits: number }[]
   by_segment: { segment: CustomerSegment; label: string; revenue: number; visits: number }[]
+}
+
+// ─── تنظیمات پیامک ───────────────────────────────────────────────────────────
+
+/** auto خودکار، manual با تأیید (منتظر می‌ماند تا «ارسال» بزنید)، off خاموش */
+export type SmsMode = "auto" | "manual" | "off"
+
+export interface SmsEventSetting {
+  key: "visit_check_in" | "visit_repairing" | "visit_ready" | "visit_delivered" | "service_reminder"
+  label: string
+  hint: string
+  mode: SmsMode
+  template: string
+  default_mode: SmsMode
+  default_template: string
+}
+
+export interface SmsSettingsData {
+  /** کلید کل سامانه در تنظیمات سرور (SMS_ENABLED)؛ از پنل عوض نمی‌شود */
+  sms_enabled: boolean
+  provider: string
+  garage_name: string
+  modes: { value: SmsMode; label: string }[]
+  events: SmsEventSetting[]
+}
+
+export interface PendingSms {
+  id: number
+  kind: string
+  kind_display: string
+  recipient: string
+  message: string
+  created_at: string
+  visit_id: number | null
+  visit_status: string | null
+  plate: string | null
+  customer: string | null
 }

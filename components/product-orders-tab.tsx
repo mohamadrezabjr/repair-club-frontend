@@ -425,8 +425,8 @@ function ProductTypeSearchCombobox({
             >
               <Plus className="size-4 shrink-0" />
               {query.trim()
-                ? `ثبت نوع کالای جدید: «${query.trim()}»`
-                : "ثبت نوع کالای جدید"}
+                ? `دسته‌ی جدید: «${query.trim()}»`
+                : "دسته‌ی جدید"}
             </button>
           </li>
         </ul>
@@ -449,7 +449,7 @@ function ProductTypeSearchCombobox({
             setOpen(true)
             updateDropdownPosition()
           }}
-          placeholder="نوع کالا را جستجو کنید..."
+          placeholder="دسته را جستجو کنید (مثلاً فیلتر روغن)..."
           className="pl-8"
         />
         <ChevronDown
@@ -623,7 +623,7 @@ function AddProductOrderDialog({
       if (isCreatingType) {
         const typeName = newTypeForm.typeName.trim() || typeQuery.trim()
         if (!typeName) {
-          toast.error("لطفاً نام نوع کالا را وارد کنید")
+          toast.error("لطفاً نام دسته را وارد کنید")
           return
         }
         productTypePayload = {
@@ -634,7 +634,7 @@ function AddProductOrderDialog({
       } else if (selectedType) {
         productTypePayload = { id: selectedType.id }
       } else {
-        toast.error("لطفاً نوع کالا را انتخاب یا ایجاد کنید")
+        toast.error("لطفاً دسته‌ی کالا را انتخاب یا ایجاد کنید")
         return
       }
 
@@ -799,7 +799,7 @@ function AddProductOrderDialog({
               {/* نوع کالا */}
               <div className="space-y-1.5">
                 <Label>
-                  نوع کالا <span className="text-destructive">*</span>
+                  دسته‌بندی <span className="text-destructive">*</span>
                 </Label>
                 <ProductTypeSearchCombobox
                   productTypes={productTypes}
@@ -812,11 +812,11 @@ function AddProductOrderDialog({
                 />
                 {selectedType && (
                   <p className="text-xs text-primary">
-                    نوع کالا انتخاب شد: {selectedType.name}
+                    دسته انتخاب شد: {selectedType.name}
                   </p>
                 )}
                 {isCreatingType && (
-                  <p className="text-xs text-chart-2">نوع کالای جدید ساخته خواهد شد</p>
+                  <p className="text-xs text-chart-2">دسته‌ی جدید ساخته خواهد شد</p>
                 )}
               </div>
 
@@ -825,7 +825,7 @@ function AddProductOrderDialog({
                 <div className="space-y-3 rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3">
                   <div className="space-y-1.5">
                     <Label>
-                      نام نوع کالا <span className="text-destructive">*</span>
+                      نام دسته <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       value={newTypeForm.typeName}
@@ -841,7 +841,7 @@ function AddProductOrderDialog({
                     <Input
                       value={newTypeForm.typeDesc}
                       onChange={(e) => setNt("typeDesc", e.target.value)}
-                      placeholder="شرح نوع کالا..."
+                      placeholder="توضیح دسته..."
                     />
                   </div>
                 </div>

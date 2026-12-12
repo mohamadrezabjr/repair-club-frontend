@@ -3,9 +3,13 @@
 /**
  * فرم سریع ورود یک سابقه‌ی قدیمی. بعد از ذخیره فرم خالی می‌شود (تاریخ می‌ماند)
  * تا ورود پشت‌سرهم از روی دفتر سریع باشد.
+ *
+ * سرویس‌ها و قطعات از فهرست انتخاب می‌شوند یا همان‌جا با دسته‌شان به فهرست اضافه می‌شوند (مثل پذیرش).
+ * قیمت هر ردیف، قیمتِ همان موقع است. قطعه‌ی انتخاب‌شده از موجودی فعلی کم نمی‌شود؛
+ * قطعه‌ی جدید با موجودی ۰ و «فقط سوابق» ساخته می‌شود و در لیست خرید نمی‌آید.
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import useSWR from "swr"
+import useSWR, { mutate as globalMutate } from "swr"
 import { CheckCircle2, History, Loader2, Plus, Save, Trash2, User as UserIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -14,16 +18,24 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { LicensePlate } from "@/components/license-plate"
-import { fetchProducts, fetchServices, importVisits, searchCars } from "@/lib/api"
+import { fetchProductTypes, fetchProducts, fetchServiceCategories, fetchServices, importVisits, searchCars } from "@/lib/api"
+import { CategoryInput } from "@/components/category-input"
+import { CatalogPicker, stockNote, type CatalogItem } from "@/components/history-import/catalog-picker"
 import { getApiErrorMessage } from "@/lib/errors"
-import { carModelLabel, formatToman, localIsoDate, onlyDigits, toFa } from "@/lib/format"
+import { carModelLabel, formatToman, localIsoDate, normalizeFa, onlyDigits, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import type { ApiCar, Plate } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const EMPTY_PLATE: Plate = { twoDigits: "", letter: "ب", threeDigits: "", region: "" }
-type SvcLine = { title: string; price: string }
-type PartLine = { title: string; quantity: string; price: string }
+/** id = از فهرست؛ addToCatalog = نام جدید به فهرست اضافه شود (با دسته) */
+type SvcLine = { title: string; price: string; serviceId: number | null; addToCatalog: boolean; category: string }
+type PartLine = {
+  title: string; quantity: string; price: string; cost: string
+  productId: number | null; addToCatalog: boolean; category: string
+}
+const NEW_SVC: SvcLine = { title: "", price: "", serviceId: null, addToCatalog: true, category: "" }
+const NEW_PART: PartLine = { title: "", quantity: "1", price: "", cost: "", productId: null, addToCatalog: true, category: "" }
 
 const num = (s: string) => Number(onlyDigits(s) || 0)
 const money = (s: string) => {
@@ -40,7 +52,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
   const [ownerName, setOwnerName] = useState("")
   const [model, setModel] = useState("")
   const [mileage, setMileage] = useState("")
-  const [services, setServices] = useState<SvcLine[]>([{ title: "", price: "" }])
+  const [services, setServices] = useState<SvcLine[]>([NEW_SVC])
   const [parts, setParts] = useState<PartLine[]>([])
   const [discount, setDiscount] = useState("")
   const [fullyPaid, setFullyPaid] = useState(true)
@@ -53,7 +65,19 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
 
   const { data: catalog = [] } = useSWR("services-catalog", fetchServices, { revalidateOnFocus: false })
   const { data: products = [] } = useSWR("inventory-products", fetchProducts, { revalidateOnFocus: false })
-  const productByName = useMemo(() => new Map(products.map((p) => [p.name.trim(), p])), [products])
+  const { data: serviceCats = [] } = useSWR("service-categories", fetchServiceCategories, { revalidateOnFocus: false })
+  const { data: productCats = [] } = useSWR("product-types", fetchProductTypes, { revalidateOnFocus: false })
+  const serviceItems = useMemo<CatalogItem[]>(
+    () => catalog.map((s) => ({ id: s.id, title: s.title, category: s.category?.name, price: s.base_price })),
+    [catalog],
+  )
+  const productItems = useMemo<CatalogItem[]>(
+    () => products.map((p) => ({ id: p.id, title: p.name, category: p.product_type?.name, price: p.selling_price, note: stockNote(p.stock, p.stocked) })),
+    [products],
+  )
+  const exactId = (items: CatalogItem[], title: string) => items.find((i) => normalizeFa(i.title) === normalizeFa(title))?.id ?? null
+  const setSvc = (i: number, patch: Partial<SvcLine>) => setServices((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const setPart = (i: number, patch: Partial<PartLine>) => setParts((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
   const plateComplete =
     plate.twoDigits.length === 2 && plate.threeDigits.length === 3 && plate.region.length === 2 && !!plate.letter
@@ -101,7 +125,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
     setOwnerName("")
     setModel("")
     setMileage("")
-    setServices([{ title: "", price: "" }])
+    setServices([NEW_SVC])
     setParts([])
     setDiscount("")
     setFullyPaid(true)
@@ -118,7 +142,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
     const prt = parts.filter((p) => p.title.trim() || num(p.price))
     if (!svc.length && !prt.length) return toast.error("حداقل یک سرویس یا قطعه با مبلغ وارد کنید")
     if (svc.some((s) => !num(s.price) && s.price !== "0")) return toast.error("مبلغ همه‌ی سرویس‌ها را وارد کنید")
-    if (prt.some((p) => !p.title.trim() || p.price === "")) return toast.error("نام و قیمت همه‌ی قطعات را وارد کنید")
+    if (prt.some((p) => !p.title.trim() || p.price === "")) return toast.error("نام و قیمت آن موقعِ همه‌ی قطعات را وارد کنید")
     if (total < 0) return toast.error("تخفیف از جمع بیشتر است")
     if (paidAmount > total) return toast.error("مبلغ پرداختی از جمع بیشتر است")
 
@@ -138,16 +162,22 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
             owner_last_name: rest.join(" "),
             car_model: model.trim(),
             mileage: onlyDigits(mileage) || null,
-            services: svc.map((s) => ({ title: s.title.trim() || "سرویس", price: num(s.price) })),
-            parts: prt.map((p) => {
-              const product = productByName.get(p.title.trim())
-              return {
-                title: p.title.trim(),
-                product_id: product?.id ?? null,
-                quantity: Math.max(1, num(p.quantity) || 1),
-                unit_price: num(p.price),
-              }
-            }),
+            services: svc.map((s) => ({
+              title: s.title.trim() || "سرویس",
+              price: num(s.price),
+              service_id: s.serviceId,
+              new_service: !s.serviceId && s.addToCatalog && !!s.title.trim(),
+              category: s.category.trim(),
+            })),
+            parts: prt.map((p) => ({
+              title: p.title.trim(),
+              product_id: p.productId,
+              quantity: Math.max(1, num(p.quantity) || 1),
+              unit_price: num(p.price),
+              unit_purchase_price: p.cost === "" ? null : num(p.cost),
+              new_product: !p.productId && p.addToCatalog,
+              category: p.category.trim(),
+            })),
             discount: num(discount),
             paid_amount: paidAmount,
             payment_method: method,
@@ -166,6 +196,10 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
         return
       }
       toast.success("سابقه ثبت شد — مورد بعدی را وارد کنید")
+      // سرویس/کالا/دسته‌ی تازه‌ساخته در فهرست‌ها دیده شوند
+      if (svc.some((x) => !x.serviceId && x.addToCatalog) || prt.some((x) => !x.productId && x.addToCatalog)) {
+        for (const k of ["services-catalog", "inventory-products", "service-categories", "product-types"]) globalMutate(k)
+      }
       setSession((s) => [
         { plate: `${plate.twoDigits} ${plate.letter} ${plate.threeDigits} - ${plate.region}`, date, total },
         ...s,
@@ -244,76 +278,113 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
 
         {/* سرویس‌ها */}
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-semibold">سرویس‌ها / اجرت</legend>
-          <datalist id="svc-titles">{catalog.map((s) => <option key={s.id} value={s.title} />)}</datalist>
-          {services.map((s, i) => (
-            <div key={i} className="flex gap-2">
-              <Input
-                list="svc-titles"
-                value={s.title}
-                onChange={(e) => setServices((l) => l.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
-                placeholder="عنوان سرویس"
-                className="flex-1"
-              />
-              <Input
-                dir="ltr"
-                inputMode="numeric"
-                value={money(s.price)}
-                onChange={(e) => setServices((l) => l.map((x, j) => (j === i ? { ...x, price: onlyDigits(e.target.value) } : x)))}
-                placeholder="مبلغ"
-                className="w-32 sm:w-40"
-              />
-              <Button variant="ghost" size="icon" aria-label="حذف" onClick={() => setServices((l) => l.filter((_, j) => j !== i))}>
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          ))}
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => setServices((l) => [...l, { title: "", price: "" }])}>
+          <legend className="mb-1 text-sm font-semibold">سرویس‌ها / اجرت <span className="text-xs font-normal text-muted-foreground">(مبلغِ همان موقع)</span></legend>
+          {services.map((s, i) => {
+            const current = s.serviceId ? catalog.find((c) => c.id === s.serviceId) : null
+            return (
+              <div key={i} className="space-y-2 rounded-xl border border-border p-2.5">
+                {/* گوشی: جستجو یک خط کامل، مبلغ زیرش؛ صفحه‌ی بزرگ: یک خط */}
+                <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                  <CatalogPicker
+                    className="basis-full sm:basis-0"
+                    items={serviceItems}
+                    title={s.title}
+                    selectedId={s.serviceId}
+                    placeholder="سرویس را جستجو کنید یا بنویسید"
+                    newLabel="سرویس جدید"
+                    onText={(title) => setSvc(i, { title, serviceId: exactId(serviceItems, title) })}
+                    onPick={(it) => setSvc(i, { title: it.title, serviceId: it.id })}
+                  />
+                  <Input
+                    dir="ltr"
+                    inputMode="numeric"
+                    value={money(s.price)}
+                    onChange={(e) => setSvc(i, { price: onlyDigits(e.target.value) })}
+                    placeholder={current?.base_price ? `فعلی ${Number(current.base_price).toLocaleString("en-US")}` : "مبلغ"}
+                    aria-label="مبلغ آن موقع"
+                    className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+                  />
+                  <Button variant="ghost" size="icon" aria-label="حذف" onClick={() => setServices((l) => l.filter((_, j) => j !== i))}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+                {!s.serviceId && s.title.trim() && (
+                  <NotInCatalog
+                    kind="سرویس"
+                    add={s.addToCatalog}
+                    onAdd={(v) => setSvc(i, { addToCatalog: v })}
+                    category={s.category}
+                    onCategory={(v) => setSvc(i, { category: v })}
+                    options={serviceCats}
+                  />
+                )}
+              </div>
+            )
+          })}
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => setServices((l) => [...l, NEW_SVC])}>
             <Plus className="size-4" /> سرویس
           </Button>
         </fieldset>
 
         {/* قطعات */}
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-semibold">قطعات <span className="text-xs font-normal text-muted-foreground">(از موجودی فعلی انبار کم نمی‌شود)</span></legend>
-          <datalist id="part-titles">{products.map((p) => <option key={p.id} value={p.name} />)}</datalist>
-          {parts.map((p, i) => (
-            <div key={i} className="flex gap-2">
-              <Input
-                list="part-titles"
-                value={p.title}
-                onChange={(e) => {
-                  const title = e.target.value
-                  const prod = productByName.get(title.trim())
-                  setParts((l) => l.map((x, j) => (j === i ? { ...x, title, price: x.price || (prod ? String(prod.selling_price) : "") } : x)))
-                }}
-                placeholder="نام قطعه"
-                className="flex-1"
-              />
-              <Input
-                dir="ltr"
-                inputMode="numeric"
-                value={p.quantity}
-                onChange={(e) => setParts((l) => l.map((x, j) => (j === i ? { ...x, quantity: onlyDigits(e.target.value) } : x)))}
-                className="w-14"
-                aria-label="تعداد"
-              />
-              <Input
-                dir="ltr"
-                inputMode="numeric"
-                value={money(p.price)}
-                onChange={(e) => setParts((l) => l.map((x, j) => (j === i ? { ...x, price: onlyDigits(e.target.value) } : x)))}
-                placeholder="قیمت واحد"
-                className="w-28 sm:w-36"
-              />
-              <Button variant="ghost" size="icon" aria-label="حذف" onClick={() => setParts((l) => l.filter((_, j) => j !== i))}>
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          ))}
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => setParts((l) => [...l, { title: "", quantity: "1", price: "" }])}>
+          <legend className="mb-1 text-sm font-semibold">
+            قطعات <span className="text-xs font-normal text-muted-foreground">(قیمتِ همان موقع؛ از موجودی فعلی انبار کم نمی‌شود)</span>
+          </legend>
+          {parts.map((p, i) => {
+            const current = p.productId ? products.find((x) => x.id === p.productId) : null
+            return (
+              <div key={i} className="space-y-2 rounded-xl border border-border p-2.5">
+                <div className="flex gap-2">
+                  <CatalogPicker
+                    items={productItems}
+                    title={p.title}
+                    selectedId={p.productId}
+                    placeholder="قطعه را جستجو کنید یا بنویسید"
+                    newLabel="کالای جدید"
+                    onText={(title) => setPart(i, { title, productId: exactId(productItems, title) })}
+                    onPick={(it) => setPart(i, { title: it.title, productId: it.id })}
+                  />
+                  <Button variant="ghost" size="icon" aria-label="حذف" onClick={() => setParts((l) => l.filter((_, j) => j !== i))}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-[4rem_1fr_1fr] gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">تعداد</Label>
+                    <Input dir="ltr" inputMode="numeric" value={p.quantity} onChange={(e) => setPart(i, { quantity: onlyDigits(e.target.value) })} aria-label="تعداد" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">فروش واحد (آن موقع)</Label>
+                    <Input dir="ltr" inputMode="numeric" value={money(p.price)} onChange={(e) => setPart(i, { price: onlyDigits(e.target.value) })}
+                      placeholder={current ? `فعلی ${current.selling_price.toLocaleString("en-US")}` : "قیمت"} aria-label="قیمت فروش واحد آن موقع" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">خرید واحد (اختیاری)</Label>
+                    <Input dir="ltr" inputMode="numeric" value={money(p.cost)} onChange={(e) => setPart(i, { cost: onlyDigits(e.target.value) })}
+                      placeholder={current?.purchase_price ? `فعلی ${current.purchase_price.toLocaleString("en-US")}` : "برای سود"} aria-label="قیمت خرید واحد آن موقع" />
+                  </div>
+                </div>
+                {!p.productId && p.title.trim() && (
+                  <NotInCatalog
+                    kind="کالا"
+                    add={p.addToCatalog}
+                    onAdd={(v) => setPart(i, { addToCatalog: v })}
+                    category={p.category}
+                    onCategory={(v) => setPart(i, { category: v })}
+                    options={productCats}
+                    note="با موجودی ۰ و «فقط سوابق» ساخته می‌شود؛ در لیست خرید نمی‌آید."
+                  />
+                )}
+              </div>
+            )
+          })}
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => setParts((l) => [...l, NEW_PART])}>
             <Plus className="size-4" /> قطعه
           </Button>
+          {parts.length > 0 && (
+            <p className="text-xs text-muted-foreground">قیمت خرید آن موقع برای حساب سود همان ماه است؛ اگر خالی بماند قیمت خرید فعلی کالا حساب می‌شود.</p>
+          )}
         </fieldset>
 
         {/* پرداخت */}
@@ -392,6 +463,35 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
           </>
         )}
       </Card>
+    </div>
+  )
+}
+
+/** نامی که در فهرست نیست: به فهرست اضافه شود (با دسته) یا فقط در همین سابقه بماند */
+function NotInCatalog({ kind, add, onAdd, category, onCategory, options, note }: {
+  kind: string
+  add: boolean
+  onAdd: (v: boolean) => void
+  category: string
+  onCategory: (v: string) => void
+  options: { id: number; name: string }[]
+  note?: string
+}) {
+  return (
+    <div className="space-y-2 rounded-lg bg-muted/40 p-2 text-xs">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={add} onChange={(e) => onAdd(e.target.checked)} className="size-4 accent-primary" />
+        <span>در فهرست نیست — به فهرست {kind}‌ها اضافه شود</span>
+      </label>
+      {add ? (
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+          <span className="shrink-0 text-muted-foreground">دسته:</span>
+          <CategoryInput value={category} onChange={onCategory} options={options} className="sm:w-64" placeholder="انتخاب یا نام دسته‌ی جدید" />
+          {note && <span className="text-muted-foreground">{note}</span>}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">فقط با همین نام در این سابقه ثبت می‌شود.</p>
+      )}
     </div>
   )
 }

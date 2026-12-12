@@ -1,4 +1,4 @@
-import type { ApiCar, ApiCarModel, ApiUser, ApiVisit, Product, ProductOrder, ProductType, Service, ServiceOrder, ServiceOrderStatus, Visit } from "@/lib/types"
+import type { ApiCar, ApiCarModel, ApiUser, ApiVisit, Product, ProductOrder, ProductType, Service, ServiceCategory, ServiceOrder, ServiceOrderStatus, Visit } from "@/lib/types"
 import { http } from "@/lib/http"
 
 // ─── Is In Garage ──────────────────────────────────────────────────────────
@@ -232,6 +232,61 @@ export async function fetchServices(): Promise<Service[]> {
   }
 }
 
+/** {id} = دسته‌ی موجود، {id:null,name} = دسته‌ی هم‌نام یا جدید، null = بدون دسته */
+export type CategoryRef = { id: number } | { id: null; name: string } | null
+
+export interface ServiceCatalogPayload {
+  title: string
+  base_price?: number | null
+  mileage_interval?: number | null
+  description?: string | null
+  category?: CategoryRef
+}
+
+export async function createService(body: ServiceCatalogPayload): Promise<Service> {
+  return (await http.post<Service>("garage/services/", { id: null, ...body })).data
+}
+
+export async function updateService(id: number, body: Partial<ServiceCatalogPayload>): Promise<Service> {
+  return (await http.patch<Service>(`garage/services/${id}`, body)).data
+}
+
+export async function deleteService(id: number): Promise<void> {
+  await http.delete(`garage/services/${id}`)
+}
+
+// ─── دسته‌بندی سرویس‌ها و کالاها ─────────────────────────────────────────────
+
+export async function fetchServiceCategories(): Promise<ServiceCategory[]> {
+  return (await http.get<ServiceCategory[]>("garage/service-categories/")).data
+}
+
+export async function createServiceCategory(name: string): Promise<ServiceCategory> {
+  return (await http.post<ServiceCategory>("garage/service-categories/", { name })).data
+}
+
+/** تغییر نام؛ اگر نام دسته‌ی دیگری باشد دو دسته ادغام می‌شوند (merged: true) */
+export async function renameServiceCategory(id: number, name: string): Promise<ServiceCategory & { merged: boolean }> {
+  return (await http.patch<ServiceCategory & { merged: boolean }>(`garage/service-categories/${id}/`, { name })).data
+}
+
+export async function deleteServiceCategory(id: number): Promise<void> {
+  await http.delete(`garage/service-categories/${id}/`)
+}
+
+export async function createProductType(name: string): Promise<ProductType> {
+  return (await http.post<ProductType>("inventory/product_types/", { name })).data
+}
+
+/** تغییر نام دسته‌ی کالا؛ نام دسته‌ی دیگر = ادغام */
+export async function renameProductType(id: number, name: string): Promise<ProductType & { merged: boolean }> {
+  return (await http.patch<ProductType & { merged: boolean }>(`inventory/product_types/${id}/`, { name })).data
+}
+
+export async function deleteProductType(id: number): Promise<void> {
+  await http.delete(`inventory/product_types/${id}/`)
+}
+
 // ─── Service Orders ──────────────────────────────────────────────────────────
 
 /** پیلود سرویس داخل یک service_order */
@@ -245,6 +300,8 @@ export type ServicePayload =
       mileage_interval?: number | null
       car_model?: number | null
       products_needed?: number[]
+      /** دسته؛ با نام (دسته‌ی هم‌نام یا جدید) */
+      category?: { id: null; name: string } | null
     }
 
 export interface ServiceOrderPayload {
@@ -1205,4 +1262,29 @@ export async function findProductByBarcode(code: string): Promise<Product | null
 import type { ChartData } from "@/lib/types"
 export async function fetchChartData(dateFrom: string, dateTo: string): Promise<ChartData> {
   return (await http.get<ChartData>("accounting/reports/charts/", { params: { date_from: dateFrom, date_to: dateTo } })).data
+}
+
+// ─── پیامک: تنظیمات و پیامک‌های منتظر تأیید ─────────────────────────────────
+import type { PendingSms, SmsMode, SmsSettingsData } from "@/lib/types"
+
+export async function fetchSmsSettings(): Promise<SmsSettingsData> {
+  return (await http.get<SmsSettingsData>("notifications/settings/")).data
+}
+
+/** متن خالی = برگشت به متن پیش‌فرض */
+export async function updateSmsSettings(events: Record<string, { mode?: SmsMode; template?: string }>): Promise<SmsSettingsData> {
+  return (await http.patch<SmsSettingsData>("notifications/settings/", { events })).data
+}
+
+export async function fetchPendingSms(): Promise<{ sms_enabled: boolean; items: PendingSms[] }> {
+  return (await http.get<{ sms_enabled: boolean; items: PendingSms[] }>("notifications/pending/")).data
+}
+
+/** ارسال پیامک منتظر تأیید (متن ویرایش‌شده اختیاری) */
+export async function sendPendingSms(id: number, message?: string): Promise<PendingSms & { status: string }> {
+  return (await http.post<PendingSms & { status: string }>(`notifications/${id}/send/`, message === undefined ? {} : { message })).data
+}
+
+export async function discardPendingSms(id: number): Promise<void> {
+  await http.post(`notifications/${id}/discard/`)
 }

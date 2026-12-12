@@ -165,7 +165,7 @@ export function AddProductDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>نوع کالا</Label>
+            <Label>دسته‌بندی</Label>
             <ProductTypeCombobox
               initialType={null}
               onSelectExisting={(t) => { setSelectedType(t); setNewTypeName("") }}

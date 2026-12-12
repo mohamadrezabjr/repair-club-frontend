@@ -103,7 +103,7 @@ export function ProductTypeCombobox({
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
           onFocus={() => setOpen(true)}
-          placeholder="جستجوی نوع کالا…"
+          placeholder="جستجو یا نام دسته‌ی جدید…"
           className={cn("pl-8", selected && "border-primary/50 bg-primary/5")}
         />
         <button
@@ -172,7 +172,7 @@ export function ProductTypeCombobox({
 
               {results.length === 0 && !showCreateOption && (
                 <li className="px-3 py-3 text-center text-xs text-muted-foreground">
-                  نوع کالایی یافت نشد
+                  دسته‌ای یافت نشد
                 </li>
               )}
             </ul>

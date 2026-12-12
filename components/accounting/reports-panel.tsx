@@ -77,6 +77,58 @@ export function ReportsPanel({
         </>
       )}
 
+      {/* فروش به تفکیک دسته (مثلاً همه‌ی فیلتر روغن‌ها با هم) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="gap-0 p-5">
+          <h3 className="mb-1 text-sm font-semibold">فروش قطعات به تفکیک دسته — {jalaliMonthLabel(month.jy, month.jm)}</h3>
+          <p className="mb-3 text-xs text-muted-foreground">جمع ردیف‌ها، قبل از تخفیف کل فاکتور؛ سوابق قبلی با قیمت همان موقع.</p>
+          {!top ? <Spinner /> : !top.product_categories?.length ? <Empty /> : (
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr>
+                  <th className="pb-2 text-right font-normal">دسته</th>
+                  <th className="pb-2 text-center font-normal">تعداد</th>
+                  <th className="pb-2 text-left font-normal">فروش</th>
+                  <th className="pb-2 text-left font-normal">سود</th>
+                </tr>
+              </thead>
+              <tbody>
+                {top.product_categories.map((c) => (
+                  <tr key={`${c.category_id}-${c.name}`} className="border-t border-border">
+                    <td className={cn("py-1.5", c.category_id === null && "text-muted-foreground")}>{c.name}</td>
+                    <td className="py-1.5 text-center">{toFa(c.quantity ?? 0)}</td>
+                    <td className="py-1.5 text-left">{formatTomanShort(c.revenue)}</td>
+                    <td className={cn("py-1.5 text-left font-medium", (c.profit ?? 0) < 0 && "text-destructive")}>
+                      {c.cost === 0 ? <span className="text-xs text-muted-foreground">بهای خرید نامشخص</span> : formatTomanShort(c.profit ?? 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <Card className="gap-0 p-5">
+          <h3 className="mb-1 text-sm font-semibold">درآمد سرویس‌ها به تفکیک دسته — {jalaliMonthLabel(month.jy, month.jm)}</h3>
+          <p className="mb-3 text-xs text-muted-foreground">دسته‌ی سرویس‌ها در «فهرست سرویس‌ها» تعیین می‌شود.</p>
+          {!top ? <Spinner /> : !top.service_categories?.length ? <Empty /> : (
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr><th className="pb-2 text-right font-normal">دسته</th><th className="pb-2 text-center font-normal">تعداد</th><th className="pb-2 text-left font-normal">درآمد</th></tr>
+              </thead>
+              <tbody>
+                {top.service_categories.map((c) => (
+                  <tr key={`${c.category_id}-${c.name}`} className="border-t border-border">
+                    <td className={cn("py-1.5", c.category_id === null && "text-muted-foreground")}>{c.name}</td>
+                    <td className="py-1.5 text-center">{toFa(c.count ?? 0)}</td>
+                    <td className="py-1.5 text-left">{formatToman(c.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="gap-0 p-5">
           <h3 className="mb-3 text-sm font-semibold">پردرآمدترین سرویس‌ها — {jalaliMonthLabel(month.jy, month.jm)}</h3>
