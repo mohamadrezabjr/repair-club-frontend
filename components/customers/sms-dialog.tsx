@@ -6,7 +6,8 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { sendSmsCampaign } from "@/lib/api"
+import useSWR from "swr"
+import { fetchSmsSettings, sendSmsCampaign } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
 import { toFa } from "@/lib/format"
 import type { SmsCampaignResult } from "@/lib/types"
@@ -31,6 +32,8 @@ export function SmsDialog({
   filters?: Record<string, unknown>
   title: string
 }) {
+  // روشن بودن سامانه‌ی پیامک روی سرور (SMS_ENABLED)
+  const { data: smsSettings } = useSWR(open ? "sms-settings" : null, fetchSmsSettings, { revalidateOnFocus: false })
   const [message, setMessage] = useState("")
   const [preview, setPreview] = useState<SmsCampaignResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -75,6 +78,11 @@ export function SmsDialog({
             «{"{name}"}» با نام مشتری و «{"{garage}"}» با نام تعمیرگاه جایگزین می‌شود. مشتریانی که «عدم دریافت پیامک» دارند کنار گذاشته می‌شوند.
           </DialogDescription>
         </DialogHeader>
+        {smsSettings && !smsSettings.sms_enabled && (
+          <p role="status" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+            سامانه‌ی پیامک روی سرور خاموش است؛ پیش‌نمایش کار می‌کند ولی پیامکی ارسال نمی‌شود.
+          </p>
+        )}
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {TEMPLATES.map((t, i) => (
@@ -98,7 +106,7 @@ export function SmsDialog({
               {busy && <Loader2 className="size-4 animate-spin" />} بررسی گیرندگان
             </Button>
           ) : (
-            <Button className="h-11 w-full gap-1.5" onClick={send} disabled={busy || preview.recipients === 0}>
+            <Button className="h-11 w-full gap-1.5" onClick={send} disabled={busy || preview.recipients === 0 || smsSettings?.sms_enabled === false}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} ارسال به {toFa(preview.recipients)} نفر
             </Button>
           )}
