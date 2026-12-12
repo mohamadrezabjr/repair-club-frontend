@@ -1288,3 +1288,13 @@ export async function sendPendingSms(id: number, message?: string): Promise<Pend
 export async function discardPendingSms(id: number): Promise<void> {
   await http.post(`notifications/${id}/discard/`)
 }
+
+/** چند کالا را یک‌جا به یک دسته ببر؛ {name} = دسته‌ی هم‌نام یا جدید، null = بدون دسته */
+export async function setProductsCategory(
+  productIds: number[],
+  category: { id: number } | { name: string } | null,
+): Promise<{ updated: number; category: ProductType | null }> {
+  return (await http.post<{ updated: number; category: ProductType | null }>("inventory/products/set-category/", {
+    product_ids: productIds, category,
+  })).data
+}

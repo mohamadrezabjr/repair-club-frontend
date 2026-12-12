@@ -41,11 +41,11 @@ import { ProductLedgerSheet } from "@/components/inventory/product-ledger-sheet"
 import { StockAdjustDialog } from "@/components/inventory/stock-adjust-dialog"
 import { ProductImportDialog } from "@/components/inventory/product-import-dialog"
 import { BarcodeScanDialog } from "@/components/inventory/barcode-scan-dialog"
-import { CategoryManagerDialog } from "@/components/category-manager-dialog"
 import { CategoryChip } from "@/components/category-chip"
+import { CategoriesTab } from "@/components/inventory/categories-tab"
 import {
-  createProductType, deleteProductType, downloadFromApi, fetchInventoryReport, fetchProductTypes, fetchProducts,
-  findProductByBarcode, renameProductType,
+  downloadFromApi, fetchInventoryReport, fetchProductTypes, fetchProducts,
+  findProductByBarcode,
 } from "@/lib/api"
 import { downloadText, toCsv } from "@/lib/csv"
 import { getApiErrorMessage } from "@/lib/errors"
@@ -71,7 +71,6 @@ export function InventoryDashboard() {
   const [newBarcode, setNewBarcode] = useState<string | null>(null)
   /** فیلتر دسته: null = همه، "none" = بدون دسته */
   const [cat, setCat] = useState<number | "none" | null>(null)
-  const [catsOpen, setCatsOpen] = useState(false)
   const { data: productTypes = [], mutate: mutateTypes } = useSWR("product-types", fetchProductTypes, { revalidateOnFocus: false })
 
   /** برچسب اسکن‌شده (دوربین یا بارکدخوان USB که کد را تایپ و Enter می‌زند) → کاردکس کالا */
@@ -264,13 +263,15 @@ export function InventoryDashboard() {
         </div>
 
         <Tabs value={tab} onValueChange={(v) => v && setTab(v as string)}>
-          <TabsList className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto">
-            <TabsTrigger value="products" className="gap-1.5"><Warehouse className="size-4" /> کالاها</TabsTrigger>
-            <TabsTrigger value="buy" className="gap-1.5">
-              <ShoppingCart className="size-4" /> لیست خرید
+          {/* گوشی: ۴ زبانه در یک ردیف، بدون آیکون تا متن جا شود */}
+          <TabsList className="grid w-full grid-cols-4 sm:inline-flex sm:w-auto">
+            <TabsTrigger value="products" className="gap-1.5 px-1 sm:px-3"><Warehouse className="hidden size-4 sm:block" /> کالاها</TabsTrigger>
+            <TabsTrigger value="buy" className="gap-1 px-1 sm:gap-1.5 sm:px-3">
+              <ShoppingCart className="hidden size-4 sm:block" /> لیست خرید
               {!!report?.low_stock.length && <span className="rounded-full bg-chart-3/15 px-1.5 text-xs text-chart-3">{toFa(report.low_stock.length)}</span>}
             </TabsTrigger>
-            <TabsTrigger value="slow" className="gap-1.5"><Snail className="size-4" /> کم‌گردش</TabsTrigger>
+            <TabsTrigger value="slow" className="gap-1.5 px-1 sm:px-3"><Snail className="hidden size-4 sm:block" /> کم‌گردش</TabsTrigger>
+            <TabsTrigger value="categories" className="gap-1.5 px-1 sm:px-3"><Tags className="hidden size-4 sm:block" /> دسته‌ها</TabsTrigger>
           </TabsList>
 
           {/* ── کالاها ── */}
@@ -312,7 +313,7 @@ export function InventoryDashboard() {
                     <CategoryChip active={cat === "none"} onClick={() => setCat(cat === "none" ? null : "none")} label="بدون دسته" count={categories.none} muted />
                   )}
                 </div>
-                <Button variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={() => setCatsOpen(true)}>
+                <Button variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={() => setTab("categories")}>
                   <Tags className="size-4" /> <span className="hidden sm:inline">دسته‌ها</span>
                 </Button>
               </div>
@@ -467,6 +468,16 @@ export function InventoryDashboard() {
               </ul>
             )}
           </TabsContent>
+          {/* ── دسته‌ها ── */}
+          <TabsContent value="categories" className="mt-4">
+            <CategoriesTab
+              products={products}
+              categories={categories.list}
+              uncategorized={categories.none}
+              onChanged={refresh}
+              onShowProducts={(c) => { setQuery(""); setCat(c); setTab("products") }}
+            />
+          </TabsContent>
         </Tabs>
       </main>
 
@@ -485,17 +496,6 @@ export function InventoryDashboard() {
         />
       )}
       <ProductImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={refresh} />
-      <CategoryManagerDialog
-        open={catsOpen}
-        onOpenChange={setCatsOpen}
-        title="دسته‌بندی کالاها"
-        unit="کالا"
-        items={categories.list.map((c) => ({ id: c.id, name: c.name, count: c.items }))}
-        onCreate={createProductType}
-        onRename={renameProductType}
-        onDelete={async (id) => { await deleteProductType(id); if (cat === id) setCat(null) }}
-        onChanged={refresh}
-      />
       <AddProductDialog open={newBarcode !== null} onOpenChange={(o) => { if (!o) setNewBarcode(null) }}
         initialBarcode={newBarcode ?? undefined} onSuccess={refresh} />
       <BarcodeScanDialog open={scanOpen} onOpenChange={setScanOpen} onDetected={(c) => { void openByBarcode(c) }} />
