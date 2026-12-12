@@ -42,7 +42,8 @@ export default function RootLayout({
             <Toaster richColors position="top-center" />
           </AuthProvider>
         </ThemeProvider>
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {/* آمار Vercel فقط روی میزبانی خود Vercel کار می‌کند؛ روی سرور خودمان ۴۰۴ می‌داد */}
+        {process.env.VERCEL === '1' && <Analytics />}
       </body>
     </html>
   )
