@@ -133,6 +133,24 @@ export const CHEQUE_STATUS_LABEL: Record<ChequeStatus, string> = {
   cancelled: "باطل شده",
 }
 
+/**
+ * مبلغ به «خوانا»: ۱۲۵۰۰۰۰ ← «۱ میلیون و ۲۵۰ هزار تومان»، ۳۰۰۰۰۰۰۰۰ ← «۳۰۰ میلیون تومان».
+ * زیر ورودی‌های مبلغ نشان داده می‌شود تا صفرِ کم یا زیاد سریع دیده شود.
+ */
+export function tomanWords(value: number | null | undefined): string {
+  const v = Math.floor(Math.abs(Number(value) || 0))
+  if (!v) return ""
+  const units: [number, string][] = [[1e12, "هزار میلیارد"], [1e9, "میلیارد"], [1e6, "میلیون"], [1e3, "هزار"]]
+  let rest = v
+  const parts: string[] = []
+  for (const [u, name] of units) {
+    const q = Math.floor(rest / u)
+    if (q) { parts.push(`${toFa(q)} ${name}`); rest -= q * u }
+  }
+  if (rest) parts.push(toFa(rest))
+  return (Number(value) < 0 ? "منفی " : "") + parts.join(" و ") + " تومان"
+}
+
 /** مبلغ فشرده به میلیون/هزار تومان — برای کارت‌های خلاصه */
 export function formatTomanShort(value: number): string {
   const v = value ?? 0

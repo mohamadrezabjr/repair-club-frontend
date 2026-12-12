@@ -5,13 +5,14 @@ import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { createPayment } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, localIsoDate, onlyDigits, PAYMENT_METHOD_LABEL, toFa } from "@/lib/format"
+import { formatToman, localIsoDate, onlyDigits, PAYMENT_METHOD_LABEL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { PaymentMethod } from "@/lib/types"
 
@@ -96,8 +97,7 @@ export function PaymentDialog({
 
           <div className="space-y-1.5">
             <Label>مبلغ (تومان) <span className="text-destructive">*</span></Label>
-            <Input dir="ltr" inputMode="numeric" value={amount} onChange={(e) => setAmount(onlyDigits(e.target.value))} />
-            {amountNum > 0 && <p className="text-xs text-muted-foreground">{toFa(amountNum.toLocaleString("en-US"))} تومان</p>}
+            <PriceInput value={amount} onChange={setAmount} />
           </div>
 
           <div className="space-y-1.5">

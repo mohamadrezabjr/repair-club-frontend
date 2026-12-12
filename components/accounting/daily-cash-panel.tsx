@@ -7,11 +7,12 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { createCashClosing, deleteCashClosing, fetchDailyReport } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, localIsoDate, onlyDigits, PAYMENT_METHOD_LABEL, toFa } from "@/lib/format"
+import { formatToman, localIsoDate, PAYMENT_METHOD_LABEL, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import { cn } from "@/lib/utils"
 import type { PaymentMethod } from "@/lib/types"
@@ -115,7 +116,7 @@ export function DailyCashPanel({ day: controlledDay }: { day?: string } = {}) {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
                 <div className="space-y-1.5">
                   <Label>نقد شمرده‌شده (تومان)</Label>
-                  <Input dir="ltr" inputMode="numeric" value={counted} onChange={(e) => setCounted(onlyDigits(e.target.value))} />
+                  <PriceInput value={counted} onChange={setCounted} />
                 </div>
                 <div className="space-y-1.5">
                   <Label>یادداشت</Label>

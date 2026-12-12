@@ -5,6 +5,7 @@ import { Loader2, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -115,13 +116,7 @@ export function AddChequeDialog({ onSuccess }: { onSuccess?: () => void }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>مبلغ (تومان) <span className="text-destructive">*</span></Label>
-              <Input
-                dir="ltr"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="5000000"
-                inputMode="numeric"
-              />
+              <PriceInput value={amount} onChange={setAmount} placeholder="5,000,000" />
             </div>
             <div className="space-y-1.5">
               <Label>تاریخ سررسید <span className="text-destructive">*</span></Label>

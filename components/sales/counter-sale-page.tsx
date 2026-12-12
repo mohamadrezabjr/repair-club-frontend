@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { BarcodeScanDialog, type ScanFeedback } from "@/components/inventory/barcode-scan-dialog"
@@ -327,9 +328,10 @@ export function CounterSalePage() {
                             <Plus className="size-4" />
                           </Button>
                         </div>
-                        <div className="flex items-center gap-2 justify-self-end">
-                          <Input dir="ltr" inputMode="numeric" className="h-9 w-28" value={l.unitPrice}
-                            onChange={(e) => setPrice(l.product.id, Number(onlyDigits(e.target.value)))} aria-label={`قیمت واحد ${l.product.name}`} />
+                        {/* گوشی: قیمت واحد و جمع ردیف یک خط کامل (وگرنه ردیف از عرض صفحه بیرون می‌زد) */}
+                        <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1 sm:justify-self-end">
+                          <PriceInput hint="focus" wrapperClassName="w-32 sm:w-28" className="h-9" value={l.unitPrice}
+                            onChange={(v) => setPrice(l.product.id, Number(v || 0))} aria-label={`قیمت واحد ${l.product.name}`} />
                           <span className="w-28 text-left text-sm font-semibold tabular-nums">{formatToman(l.quantity * l.unitPrice)}</span>
                         </div>
                       </li>
@@ -362,7 +364,7 @@ export function CounterSalePage() {
                   <div className="flex justify-between"><span className="text-muted-foreground">جمع اقلام</span><span className="tabular-nums">{formatToman(subtotal)}</span></div>
                   <div className="flex items-center justify-between gap-2">
                     <Label htmlFor="cs-discount" className="font-normal text-muted-foreground">تخفیف</Label>
-                    <Input id="cs-discount" dir="ltr" inputMode="numeric" className="h-8 w-32" value={discount} onChange={(e) => setDiscount(onlyDigits(e.target.value))} />
+                    <PriceInput id="cs-discount" hint="focus" wrapperClassName="w-32" className="h-8" value={discount} onChange={setDiscount} />
                   </div>
                   <div className="flex justify-between border-t pt-2 text-base font-bold"><span>جمع کل</span><span className="tabular-nums">{formatToman(total)}</span></div>
                 </div>
@@ -391,8 +393,8 @@ export function CounterSalePage() {
                 )}
                 <div className="space-y-1.5">
                   <Label htmlFor="cs-paid">مبلغ دریافتی</Label>
-                  <Input id="cs-paid" dir="ltr" inputMode="numeric" value={paid}
-                    onChange={(e) => { setPaidTouched(true); setPaid(onlyDigits(e.target.value)) }} />
+                  <PriceInput id="cs-paid" value={paid}
+                    onChange={(v) => { setPaidTouched(true); setPaid(v) }} />
                   {credit > 0 && total > 0 && (
                     <p className="text-xs text-destructive">{formatToman(credit)} نسیه ثبت می‌شود و در «بدهکاران» می‌آید.</p>
                   )}

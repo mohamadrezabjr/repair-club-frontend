@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Separator } from "@/components/ui/separator"
 import { PaymentDialog } from "@/components/payment-dialog"
 import { deletePayment, patchVisit } from "@/lib/api"
@@ -153,7 +154,7 @@ export function VisitInvoiceCard({
           <div className="grid grid-cols-2 gap-2 rounded-lg border border-dashed border-border p-2">
             <div className="space-y-1">
               <label className="text-xs text-muted-foreground">تخفیف (تومان)</label>
-              <Input dir="ltr" className="h-8" inputMode="numeric" value={discount} onChange={(e) => setDiscount(onlyDigits(e.target.value))} />
+              <PriceInput className="h-8" value={discount} onChange={setDiscount} aria-label="تخفیف (تومان)" />
             </div>
             <div className="space-y-1">
               <label className="text-xs text-muted-foreground">مالیات (٪)</label>

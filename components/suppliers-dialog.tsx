@@ -6,6 +6,7 @@ import { Loader2, Plus, Truck, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { createSupplier, createSupplierPayment, fetchSuppliers } from "@/lib/api"
@@ -138,7 +139,7 @@ export function SupplierPaymentForm({ supplier, onDone, onCancel }: { supplier: 
     <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
       <p className="text-sm font-medium">پرداخت به «{supplier.name}»</p>
       <div className="grid grid-cols-2 gap-2">
-        <Input dir="ltr" inputMode="numeric" value={amount} onChange={(e) => setAmount(onlyDigits(e.target.value))} />
+        <PriceInput value={amount} onChange={setAmount} aria-label="مبلغ پرداخت (تومان)" />
         <select
           value={method}
           onChange={(e) => setMethod(e.target.value)}

@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { LicensePlate } from "@/components/license-plate"
@@ -284,7 +285,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
             return (
               <div key={i} className="space-y-2 rounded-xl border border-border p-2.5">
                 {/* گوشی: جستجو یک خط کامل، مبلغ زیرش؛ صفحه‌ی بزرگ: یک خط */}
-                <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
                   <CatalogPicker
                     className="basis-full sm:basis-0"
                     items={serviceItems}
@@ -295,14 +296,12 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
                     onText={(title) => setSvc(i, { title, serviceId: exactId(serviceItems, title) })}
                     onPick={(it) => setSvc(i, { title: it.title, serviceId: it.id })}
                   />
-                  <Input
-                    dir="ltr"
-                    inputMode="numeric"
-                    value={money(s.price)}
-                    onChange={(e) => setSvc(i, { price: onlyDigits(e.target.value) })}
+                  <PriceInput
+                    value={s.price}
+                    onChange={(price) => setSvc(i, { price })}
                     placeholder={current?.base_price ? `فعلی ${Number(current.base_price).toLocaleString("en-US")}` : "مبلغ"}
                     aria-label="مبلغ آن موقع"
-                    className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+                    wrapperClassName="min-w-0 flex-1 sm:w-48 sm:flex-none"
                   />
                   <Button variant="ghost" size="icon" aria-label="حذف" onClick={() => setServices((l) => l.filter((_, j) => j !== i))}>
                     <Trash2 className="size-4" />
@@ -356,12 +355,12 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">فروش واحد (آن موقع)</Label>
-                    <Input dir="ltr" inputMode="numeric" value={money(p.price)} onChange={(e) => setPart(i, { price: onlyDigits(e.target.value) })}
+                    <PriceInput value={p.price} onChange={(price) => setPart(i, { price })}
                       placeholder={current ? `فعلی ${current.selling_price.toLocaleString("en-US")}` : "قیمت"} aria-label="قیمت فروش واحد آن موقع" />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">خرید واحد (اختیاری)</Label>
-                    <Input dir="ltr" inputMode="numeric" value={money(p.cost)} onChange={(e) => setPart(i, { cost: onlyDigits(e.target.value) })}
+                    <PriceInput value={p.cost} onChange={(cost) => setPart(i, { cost })}
                       placeholder={current?.purchase_price ? `فعلی ${current.purchase_price.toLocaleString("en-US")}` : "برای سود"} aria-label="قیمت خرید واحد آن موقع" />
                   </div>
                 </div>
@@ -391,19 +390,17 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
         <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label>تخفیف</Label>
-            <Input dir="ltr" inputMode="numeric" value={money(discount)} onChange={(e) => setDiscount(onlyDigits(e.target.value))} placeholder="0" />
+            <PriceInput value={discount} onChange={setDiscount} placeholder="0" />
           </div>
           <div className="space-y-1.5">
             <Label className="flex items-center gap-2">
               <input type="checkbox" checked={fullyPaid} onChange={(e) => setFullyPaid(e.target.checked)} className="size-4 accent-primary" />
               تسویه‌ی کامل
             </Label>
-            <Input
-              dir="ltr"
-              inputMode="numeric"
+            <PriceInput
               disabled={fullyPaid}
-              value={fullyPaid ? money(String(Math.max(total, 0))) : money(paid)}
-              onChange={(e) => setPaid(onlyDigits(e.target.value))}
+              value={fullyPaid ? String(Math.max(total, 0)) : paid}
+              onChange={setPaid}
               placeholder="مبلغ پرداختی"
             />
           </div>

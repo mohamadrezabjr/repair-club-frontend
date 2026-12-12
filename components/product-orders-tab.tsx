@@ -7,6 +7,7 @@ import { ChevronDown, Edit2, Loader2, Package, Plus, Trash2 } from "lucide-react
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -743,13 +744,10 @@ function AddProductOrderDialog({
                   <Label>
                     قیمت فروش (تومان) <span className="text-destructive">*</span>
                   </Label>
-                  <Input
-                    inputMode="numeric"
+                  <PriceInput
                     value={newProductForm.productSellingPrice}
-                    onChange={(e) =>
-                      setNp("productSellingPrice", onlyDigits(e.target.value))
-                    }
-                    placeholder="۱۲۰۰۰۰"
+                    onChange={(v) => setNp("productSellingPrice", v)}
+                    placeholder="120,000"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -757,13 +755,10 @@ function AddProductOrderDialog({
                     قیمت خرید (تومان){" "}
                     <span className="text-xs text-muted-foreground">(اختیاری)</span>
                   </Label>
-                  <Input
-                    inputMode="numeric"
+                  <PriceInput
                     value={newProductForm.productPurchasePrice}
-                    onChange={(e) =>
-                      setNp("productPurchasePrice", onlyDigits(e.target.value))
-                    }
-                    placeholder="۸۰۰۰۰"
+                    onChange={(v) => setNp("productPurchasePrice", v)}
+                    placeholder="80,000"
                   />
                 </div>
                 <div className="space-y-1.5">

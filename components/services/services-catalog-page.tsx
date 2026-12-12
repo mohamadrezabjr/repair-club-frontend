@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { CategoryChip } from "@/components/category-chip"
 import { CategoryInput } from "@/components/category-input"
@@ -233,7 +234,7 @@ function ServiceDialog({ service, categories, onClose, onSaved }: {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="svc-price">قیمت پایه (تومان)</Label>
-              <Input id="svc-price" dir="ltr" inputMode="numeric" value={money(price)} onChange={(e) => setPrice(onlyDigits(e.target.value))} placeholder="اختیاری" />
+              <PriceInput id="svc-price" value={price} onChange={setPrice} placeholder="اختیاری" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="svc-km">هر چند کیلومتر</Label>

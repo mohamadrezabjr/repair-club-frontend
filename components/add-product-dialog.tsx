@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PriceInput } from "@/components/money-input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Dialog,
@@ -148,11 +149,11 @@ export function AddProductDialog({
             </div>
             <div className="space-y-1.5">
               <Label>قیمت فروش (تومان) <span className="text-destructive">*</span></Label>
-              <Input dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="180000" inputMode="numeric" />
+              <PriceInput value={price} onChange={setPrice} placeholder="180,000" />
             </div>
             <div className="space-y-1.5">
               <Label>قیمت خرید (تومان)</Label>
-              <Input dir="ltr" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} placeholder="120000" inputMode="numeric" />
+              <PriceInput value={purchasePrice} onChange={setPurchasePrice} placeholder="120,000" />
             </div>
             <div className="space-y-1.5 col-span-2 sm:col-span-1">
               <Label>موجودی اولیه</Label>

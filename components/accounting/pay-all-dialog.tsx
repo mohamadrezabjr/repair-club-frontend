@@ -10,13 +10,13 @@ import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { payDebtorCustomer } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, localIsoDate, onlyDigits, PAYMENT_METHOD_LABEL, toFa } from "@/lib/format"
+import { formatToman, localIsoDate, PAYMENT_METHOD_LABEL, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import { cn } from "@/lib/utils"
 import type { DebtorCustomer } from "@/lib/types"
@@ -98,8 +98,7 @@ export function PayAllDialog({
 
             <div className="space-y-1.5">
               <Label htmlFor="pay-all-amount">مبلغ (تومان) <span className="text-destructive">*</span></Label>
-              <Input id="pay-all-amount" dir="ltr" inputMode="numeric" value={amount} onChange={(e) => setAmount(onlyDigits(e.target.value))} />
-              {amountNum > 0 && <p className="text-xs text-muted-foreground">{toFa(amountNum.toLocaleString("en-US"))} تومان</p>}
+              <PriceInput id="pay-all-amount" value={amount} onChange={setAmount} />
             </div>
 
             <div className="space-y-1.5">

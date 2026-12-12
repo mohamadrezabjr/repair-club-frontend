@@ -6,6 +6,7 @@ import { History, Loader2, PackagePlus, TrendingDown, TrendingUp } from "lucide-
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -22,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { fetchSuppliers, createStockEntry, fetchProducts, fetchStockEntries } from "@/lib/api"
-import { formatToman, toEn, toFa, onlyDigits } from "@/lib/format"
+import { formatToman, toEn, toFa } from "@/lib/format"
 import { getApiErrorMessage } from "@/lib/errors"
 import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { formatJalaliDate } from "@/lib/jalali"
@@ -177,12 +178,10 @@ export function RestockDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>قیمت خرید این محموله (تومان)</Label>
-              <Input
-                dir="ltr"
+              <PriceInput
                 value={newPurchasePrice}
-                onChange={(e) => setNewPurchasePrice(onlyDigits(e.target.value))}
-                placeholder={selected?.purchase_price != null ? String(selected.purchase_price) : "الزامی — ثبت نشده"}
-                inputMode="numeric"
+                onChange={setNewPurchasePrice}
+                placeholder={selected?.purchase_price != null ? selected.purchase_price.toLocaleString("en-US") : "الزامی — ثبت نشده"}
               />
               {purchasePriceNum > 0 && selected && (
                 <p className={[
@@ -196,12 +195,10 @@ export function RestockDialog({
             </div>
             <div className="space-y-1.5">
               <Label>قیمت فروش جدید (تومان)</Label>
-              <Input
-                dir="ltr"
+              <PriceInput
                 value={newSellingPrice}
-                onChange={(e) => setNewSellingPrice(onlyDigits(e.target.value))}
-                placeholder={selected ? String(selected.selling_price) : "بدون تغییر"}
-                inputMode="numeric"
+                onChange={setNewSellingPrice}
+                placeholder={selected ? selected.selling_price.toLocaleString("en-US") : "بدون تغییر"}
               />
               {sellingPriceNum > 0 && selected && (
                 <p className={[

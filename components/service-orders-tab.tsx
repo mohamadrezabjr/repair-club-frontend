@@ -7,6 +7,7 @@ import { ChevronDown, Edit2, Loader2, Plus, Trash2, UserCircle, Wrench } from "l
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PriceInput } from "@/components/money-input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -725,13 +726,10 @@ function AddServiceOrderDialog({
                     قیمت پایه{" "}
                     <span className="text-xs text-muted-foreground">(تومان)</span>
                   </Label>
-                  <Input
-                    inputMode="numeric"
+                  <PriceInput
                     value={newServiceForm.basePrice}
-                    onChange={(e) =>
-                      setNs("basePrice", onlyDigits(e.target.value))
-                    }
-                    placeholder="۰"
+                    onChange={(v) => setNs("basePrice", v)}
+                    placeholder="0"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -777,13 +775,10 @@ function AddServiceOrderDialog({
                   <Label>
                     قیمت (تومان) <span className="text-destructive">*</span>
                   </Label>
-                  <Input
-                    inputMode="numeric"
+                  <PriceInput
                     value={orderFields.price}
-                    onChange={(e) =>
-                      setO("price", onlyDigits(e.target.value))
-                    }
-                    placeholder="مثلاً: ۵۰۰۰۰۰"
+                    onChange={(v) => setO("price", v)}
+                    placeholder="مثلاً 500,000"
                   />
                 </div>
 
@@ -960,12 +955,7 @@ function EditServiceOrderDialog({
             <Label>
               قیمت (تومان) <span className="text-destructive">*</span>
             </Label>
-            <Input
-              inputMode="numeric"
-              value={price}
-              onChange={(e) => setPrice(onlyDigits(e.target.value))}
-              dir="ltr"
-            />
+            <PriceInput value={price} onChange={setPrice} />
           </div>
 
           <div className="space-y-1.5">
