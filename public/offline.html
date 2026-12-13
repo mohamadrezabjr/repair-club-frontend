@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3821d">
+  <title>اتصال برقرار نیست | مدیریت تعمیرگاه</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f8fafc; --fg: #0f172a; --muted: #64748b; --card: #fff; --border: #e2e8f0; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #16191d; --fg: #f1f5f9; --muted: #94a3b8; --card: #1f2328; --border: #2d333b; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px;
+      background: var(--bg); color: var(--fg); font-family: Vazirmatn, Tahoma, system-ui, sans-serif; }
+    .card { width: 100%; max-width: 360px; text-align: center; background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 28px 20px; }
+    img { width: 72px; height: 72px; border-radius: 18px; }
+    h1 { font-size: 1.15rem; margin: 16px 0 8px; }
+    p { margin: 0 0 20px; color: var(--muted); line-height: 1.8; font-size: .95rem; }
+    button { width: 100%; height: 48px; border: 0; border-radius: 12px; background: #f3821d; color: #fff;
+      font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer; }
+    button:active { transform: scale(.98); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img src="/icon-192.png" alt="">
+    <h1>اتصال به سرور برقرار نیست</h1>
+    <p>اینترنت گوشی را بررسی کنید و دوباره امتحان کنید. اطلاعات شما روی سرور محفوظ است.</p>
+    <button type="button" onclick="location.reload()">تلاش دوباره</button>
+  </main>
+  <script>window.addEventListener("online", () => location.reload())</script>
+</body>
+</html>

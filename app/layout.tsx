@@ -1,10 +1,11 @@
 import { Analytics } from '@vercel/analytics/next'
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import localFont from "next/font/local";
 import './globals.css'
 import { AuthProvider } from '@/components/auth-provider'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from '@/components/ui/sonner'
+import { PwaRegister } from '@/components/pwa-register'
 
 const vazirmatn = localFont({
   src: [
@@ -25,7 +26,17 @@ const vazirmatn = localFont({
 export const metadata: Metadata = {
   title: 'مدیریت تعمیرگاه | سامانه گاراژ',
   description: 'سامانه مدیریت تعمیرگاه خودرو — ثبت پلاک، خودروهای داخل گاراژ، سرویس‌ها و قطعات',
-  generator: 'v0.app',
+  applicationName: 'مدیریت تعمیرگاه',
+  icons: {
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }, { url: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    apple: '/apple-icon.png',
+  },
+  appleWebApp: { capable: true, title: 'تعمیرگاه', statusBarStyle: 'default' },
+}
+
+// رنگ نوار وضعیت گوشی و نوار بالای اپ نصب‌شده
+export const viewport: Viewport = {
+  themeColor: '#f3821d',
 }
 
 export default function RootLayout({
@@ -44,6 +55,7 @@ export default function RootLayout({
         </ThemeProvider>
         {/* آمار Vercel فقط روی میزبانی خود Vercel کار می‌کند؛ روی سرور خودمان ۴۰۴ می‌داد */}
         {process.env.VERCEL === '1' && <Analytics />}
+        <PwaRegister />
       </body>
     </html>
   )

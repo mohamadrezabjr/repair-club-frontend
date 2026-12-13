@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.repairclub.garage",
+      "sha256_cert_fingerprints": [
+        "F0:CF:6B:52:6E:0F:9A:40:58:49:0D:60:71:B6:FD:D4:5B:C7:EE:B6:32:F9:9C:1D:69:CE:51:66:EA:4B:FB:00"
+      ]
+    }
+  }
+]
