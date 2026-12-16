@@ -1183,6 +1183,9 @@ export interface MissingPlateCar {
   id: number
   plate: string
   owner: string | null
+  owner_phone: string | null
+  owner_first_name: string
+  owner_last_name: string
   model: string | null
   year: number | null
   visit_count: number

@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card"
 import { LicensePlate } from "@/components/license-plate"
 import { NoPlateBadge } from "@/components/no-plate-badge"
 import { SetPlateDialog } from "@/components/set-plate-dialog"
+import { OwnerDialog } from "@/components/owner-dialog"
 import { RequireAdmin } from "@/components/require-admin"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import { ShowMoreButton, useShowMore } from "@/components/show-more"
@@ -33,6 +34,7 @@ function CarProfile({ carId }: { carId: number }) {
   const { data, error, isLoading, mutate } = useSWR(["car-history", carId], () => fetchCarHistory(carId))
   const [openId, setOpenId] = useState<number | null>(null)
   const [plateOpen, setPlateOpen] = useState(false)
+  const [ownerOpen, setOwnerOpen] = useState(false)
   const router = useRouter()
   const openVisit: Visit | null = data?.visits.find((v) => v.id === openId) ?? null
   const visitsShown = useShowMore(data?.visits ?? [], 15, carId)
@@ -93,12 +95,27 @@ function CarProfile({ carId }: { carId: number }) {
               {car.last_mileage != null && <p className="text-muted-foreground">کارکرد: {toFa(car.last_mileage.toLocaleString("en-US"))} کیلومتر</p>}
             </div>
             <div className="space-y-1.5 border-t border-border pt-3 text-sm">
-              <p className="flex items-center gap-2"><UserIcon className="size-4 text-muted-foreground" /> {ownerName || "مالک بدون نام"}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex min-w-0 items-center gap-2">
+                  <UserIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{owner ? ownerName || "مالک بدون نام" : "مالک ثبت نشده"}</span>
+                </p>
+                <Button size="sm" variant={owner ? "ghost" : "default"} className="h-9 shrink-0" onClick={() => setOwnerOpen(true)}>
+                  {owner ? "ویرایش" : "ثبت مالک"}
+                </Button>
+              </div>
               {owner?.phone && (
                 <a href={`tel:${owner.phone}`} className="flex items-center gap-2 text-primary hover:underline">
                   <Phone className="size-4" /> {toFa(owner.phone)}
                 </a>
               )}
+              <OwnerDialog
+                carId={car.id}
+                current={owner ? { phone: owner.phone, first_name: owner.profile?.first_name, last_name: owner.profile?.last_name } : null}
+                open={ownerOpen}
+                onOpenChange={setOwnerOpen}
+                onDone={() => mutate()}
+              />
             </div>
             {other_cars.length > 0 && (
               <div className="border-t border-border pt-3 text-sm">

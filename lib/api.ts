@@ -804,6 +804,18 @@ export async function fetchMissingPlateCars(): Promise<{ count: number; items: M
   return data
 }
 
+export interface CarOwnerPerson { id: string; phone: string; name: string | null; first_name: string; last_name: string; car_count: number }
+
+/** ثبت/اصلاح مالک خودرو (شماره + نام). dryRun = فقط بگو این شماره مال کیست */
+export async function setCarOwner(
+  carId: number,
+  body: { phone: string; first_name?: string; last_name?: string },
+  dryRun = false,
+): Promise<{ existing?: CarOwnerPerson | null; same_owner?: boolean; current_owner?: CarOwnerPerson | null; owner?: CarOwnerPerson; created?: boolean; names_kept?: boolean }> {
+  const { data } = await http.post(`garage/cars/${carId}/owner/`, { ...body, dry_run: dryRun })
+  return data
+}
+
 /** ثبت پلاک برای خودروی بدون پلاک؛ اگر خودرویی با همین پلاک باشد سوابق به آن منتقل می‌شود. dryRun = فقط پیش‌نمایش */
 export async function setCarPlate(
   carId: number,

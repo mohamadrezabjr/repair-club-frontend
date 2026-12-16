@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NoPlateBadge } from "@/components/no-plate-badge"
 import { SetPlateDialog } from "@/components/set-plate-dialog"
+import { OwnerDialog } from "@/components/owner-dialog"
 import { fetchMissingPlateCars } from "@/lib/api"
 import { formatToman, matchesSearch, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
@@ -24,6 +25,7 @@ export function MissingPlates() {
   const { data, isLoading, mutate } = useSWR(MISSING_PLATES_KEY, fetchMissingPlateCars)
   const [q, setQ] = useState("")
   const [editing, setEditing] = useState<MissingPlateCar | null>(null)
+  const [ownerOf, setOwnerOf] = useState<MissingPlateCar | null>(null)
   const items = (data?.items ?? []).filter((c) =>
     matchesSearch(q, c.owner, c.model, ...c.visits.flatMap((v) => [...v.items, v.description])),
   )
@@ -65,10 +67,15 @@ export function MissingPlates() {
                     <p className="font-semibold">
                       {[c.model, c.year ? toFa(c.year) : null].filter(Boolean).join(" ") || "مدل نامشخص"}
                     </p>
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <button
+                      type="button"
+                      onClick={() => setOwnerOf(c)}
+                      className="flex min-h-8 items-center gap-1 text-start text-xs text-muted-foreground hover:text-foreground"
+                    >
                       <UserIcon className="size-3.5 shrink-0" />
                       <span className="truncate" dir="auto">{c.owner ? toFa(c.owner) : "مالک نامشخص"}</span>
-                    </p>
+                      <span className="shrink-0 text-primary">· {c.owner ? "ویرایش" : "ثبت مالک"}</span>
+                    </button>
                   </div>
                   <NoPlateBadge size="sm" className="shrink-0" />
                 </div>
@@ -100,6 +107,16 @@ export function MissingPlates() {
         })}
       </ul>
       {items.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">موردی با این جستجو پیدا نشد.</p>}
+
+      {ownerOf && (
+        <OwnerDialog
+          carId={ownerOf.id}
+          current={ownerOf.owner_phone ? { phone: ownerOf.owner_phone, first_name: ownerOf.owner_first_name, last_name: ownerOf.owner_last_name } : null}
+          open={!!ownerOf}
+          onOpenChange={(v) => !v && setOwnerOf(null)}
+          onDone={() => mutate()}
+        />
+      )}
 
       {editing && (
         <SetPlateDialog

@@ -57,6 +57,7 @@ import {
 import { cn } from "@/lib/utils"
 import { LicensePlate } from "@/components/license-plate"
 import { NoPlateBadge } from "@/components/no-plate-badge"
+import { OwnerDialog } from "@/components/owner-dialog"
 import { updateVisit, updateCar, fetchVisit, patchVisit } from "@/lib/api"
 import useSWR from "swr"
 import Link from "next/link"
@@ -132,6 +133,7 @@ export function VisitDetailSheet({
 
   // ── ویرایش اطلاعات فنی ماشین ──
   const [editingCar, setEditingCar] = useState(false)
+  const [ownerOpen, setOwnerOpen] = useState(false)
   const [editCarForm, setEditCarForm] = useState({
     manufacturing_year: "",
     last_mileage: "",
@@ -439,6 +441,26 @@ export function VisitDetailSheet({
                       value={toFa(car.owner.phone)}
                       icon={<Phone className="size-3.5" />}
                     />
+                  )}
+                  {car?.id && (
+                    <div className="col-span-2 flex items-center sm:col-span-3">
+                      <Button
+                        size="sm"
+                        variant={car.owner ? "ghost" : "outline"}
+                        className="h-8 gap-1.5 px-2 text-xs"
+                        onClick={() => setOwnerOpen(true)}
+                      >
+                        <UserIcon className="size-3.5" />
+                        {car.owner ? "ویرایش مالک (نام / شماره)" : "ثبت مالک و شماره"}
+                      </Button>
+                      <OwnerDialog
+                        carId={car.id}
+                        current={car.owner ? { phone: car.owner.phone, first_name: car.owner.profile?.first_name, last_name: car.owner.profile?.last_name } : null}
+                        open={ownerOpen}
+                        onOpenChange={setOwnerOpen}
+                        onDone={refresh}
+                      />
+                    </div>
                   )}
                 </div>
               ) : (
