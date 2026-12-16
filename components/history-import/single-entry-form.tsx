@@ -24,6 +24,7 @@ import { JalaliDatePicker } from "@/components/jalali-date-picker"
 import { LicensePlate } from "@/components/license-plate"
 import { fetchProductTypes, fetchProducts, fetchServiceCategories, fetchServices, importVisits, searchCars } from "@/lib/api"
 import { CategoryInput } from "@/components/category-input"
+import { CustomerSearch } from "@/components/customer-search"
 import { CatalogPicker, stockNote, type CatalogItem } from "@/components/history-import/catalog-picker"
 import { getApiErrorMessage } from "@/lib/errors"
 import { LUMP_TITLE } from "@/lib/history-import"
@@ -281,6 +282,14 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
           </div>
         ) : null}
 
+        {!ownerKnown && (
+          <CustomerSearch
+            onPick={(c) => {
+              setPhone(c.phone)
+              setOwnerName([c.first_name, c.last_name].filter(Boolean).join(" "))
+            }}
+          />
+        )}
         {(!ownerKnown || !ownerHasName || !car?.model) && (
           <div className="grid gap-3 sm:grid-cols-3">
             {!ownerKnown && (

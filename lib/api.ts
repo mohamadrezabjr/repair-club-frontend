@@ -806,6 +806,17 @@ export async function fetchMissingPlateCars(): Promise<{ count: number; items: M
 
 export interface CarOwnerPerson { id: string; phone: string; name: string | null; first_name: string; last_name: string; car_count: number }
 
+export interface OwnerSearchResult {
+  id: string; phone: string; first_name: string; last_name: string; car_count: number
+  cars: { plate: string; model: string | null }[]
+}
+
+/** جستجو در مشتری‌های قبلی با بخشی از شماره یا نام (حداکثر ۱۰) */
+export async function searchOwners(q: string): Promise<OwnerSearchResult[]> {
+  const { data } = await http.get<OwnerSearchResult[]>("garage/owners/search/", { params: { q } })
+  return data
+}
+
 /** ثبت/اصلاح مالک خودرو (شماره + نام). dryRun = فقط بگو این شماره مال کیست */
 export async function setCarOwner(
   carId: number,

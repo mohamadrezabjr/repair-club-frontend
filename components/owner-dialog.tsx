@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { CustomerSearch } from "@/components/customer-search"
 import { setCarOwner, type CarOwnerPerson } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
 import { onlyDigits, toFa } from "@/lib/format"
@@ -92,6 +93,13 @@ export function OwnerDialog({
         </DialogHeader>
 
         <div className="space-y-3">
+          <CustomerSearch
+            onPick={(c) => {
+              setPhone(c.phone)
+              setFirst(c.first_name)
+              setLast(c.last_name)
+            }}
+          />
           <div className="space-y-1.5">
             <Label htmlFor="owner-phone">موبایل مالک <span className="text-destructive">*</span></Label>
             <Input id="owner-phone" dir="ltr" inputMode="tel" autoComplete="off" value={phone}
