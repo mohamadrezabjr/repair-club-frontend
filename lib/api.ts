@@ -494,7 +494,7 @@ export async function searchVisits(params: VisitSearchParams): Promise<ApiVisit[
 
 // ─── Staff ────────────────────────────────────────────────────────────────────
 
-import type { Staff, StaffRole, AdjustReason, ProductLedger, StockAdjustment, ProductImportResult, VisitImportResult, VisitImportRow } from "@/lib/types"
+import type { Staff, StaffRole, AdjustReason, ProductLedger, StockAdjustment, ProductImportResult, VisitImportResult, VisitImportRow, MissingPlateCar, SetPlateResult } from "@/lib/types"
 
 /** دریافت لیست کارکنان فعال */
 export async function fetchStaff(): Promise<Staff[]> {
@@ -795,6 +795,22 @@ export async function downloadFromApi(path: string, filename: string): Promise<v
 /** ورود سوابق قدیمی (ویزیت‌های قبل از راه‌اندازی سیستم) */
 export async function importVisits(rows: VisitImportRow[], dryRun: boolean): Promise<VisitImportResult> {
   const { data } = await http.post<VisitImportResult>("garage/visits/import/", { rows, dry_run: dryRun })
+  return data
+}
+
+/** سوابق قبلی «بدون پلاک» */
+export async function fetchMissingPlateCars(): Promise<{ count: number; items: MissingPlateCar[] }> {
+  const { data } = await http.get<{ count: number; items: MissingPlateCar[] }>("garage/cars/missing-plates/")
+  return data
+}
+
+/** ثبت پلاک برای خودروی بدون پلاک؛ اگر خودرویی با همین پلاک باشد سوابق به آن منتقل می‌شود. dryRun = فقط پیش‌نمایش */
+export async function setCarPlate(
+  carId: number,
+  plate: { plate_first: string; plate_letter: string; plate_second: string; plate_region: string },
+  dryRun = false,
+): Promise<SetPlateResult> {
+  const { data } = await http.post<SetPlateResult>(`garage/cars/${carId}/set-plate/`, { ...plate, dry_run: dryRun })
   return data
 }
 

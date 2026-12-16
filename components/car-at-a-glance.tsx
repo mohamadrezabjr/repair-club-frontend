@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react"
 import { LicensePlate } from "@/components/license-plate"
+import { NoPlateBadge } from "@/components/no-plate-badge"
 import { fetchCarHistory } from "@/lib/api"
 import { carModelLabel, formatToman, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
@@ -74,7 +75,7 @@ export function CarAtAGlance({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {plate && <LicensePlate plate={plate} size="sm" />}
+          {plate ? <LicensePlate plate={plate} size="sm" /> : car && <NoPlateBadge size="sm" />}
           {onClear && (
             <button
               onClick={onClear}

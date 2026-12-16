@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { RequireAdmin } from "@/components/require-admin"
 import { fetchVisit, issueInvoiceNumber } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, toFa } from "@/lib/format"
+import { formatToman, toFa, plateText } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 
 const GARAGE_NAME = process.env.NEXT_PUBLIC_GARAGE_NAME || "تعمیرگاه"
@@ -60,7 +60,7 @@ function Invoice({ visitId }: { visitId: number }) {
     ? visit.customer?.name ?? ""
     : [owner?.profile?.first_name, owner?.profile?.last_name].filter(Boolean).join(" ")
   const ownerPhone = isCounter ? visit.customer?.phone : owner?.phone
-  const plate = car ? `${toFa(String(car.plate_first).padStart(2, "0"))} ${car.plate_letter} ${toFa(String(car.plate_second).padStart(3, "0"))} - ${toFa(String(car.plate_region).padStart(2, "0"))}` : "—"
+  const plate = car ? plateText(car) : "—"
   const title = isEstimate ? "پیش‌فاکتور (برآورد هزینه)" : isCounter ? "فاکتور فروش کالا" : "فاکتور فروش خدمات و قطعات"
 
   let row = 0

@@ -213,11 +213,12 @@ export function AddCarDialog({
             handleSelectCar(exact)
             toast.info("این خودرو قبلاً ثبت شده؛ اطلاعاتش بارگذاری شد")
             // هم‌زمان بررسی کن الان داخل تعمیرگاه است یا نه
+            // (جستجوی خودرو فقط خودروهای پلاک‌دار را برمی‌گرداند)
             checkIsInGarage({
-              plate_first: exact.plate_first,
-              plate_letter: exact.plate_letter,
-              plate_second: exact.plate_second,
-              plate_region: exact.plate_region,
+              plate_first: exact.plate_first ?? 0,
+              plate_letter: exact.plate_letter ?? "",
+              plate_second: exact.plate_second ?? 0,
+              plate_region: exact.plate_region ?? 0,
             })
               .then(setInGarageResult)
               .catch(() => {})
@@ -320,10 +321,10 @@ export function AddCarDialog({
     setEditingCar(false)
     setEditingModel(false)
     setForm({
-      twoDigits: String(car.plate_first),
-      letter: car.plate_letter,
-      threeDigits: String(car.plate_second),
-      region: String(car.plate_region),
+      twoDigits: String(car.plate_first ?? ""),
+      letter: car.plate_letter ?? "ب",
+      threeDigits: String(car.plate_second ?? ""),
+      region: String(car.plate_region ?? ""),
       year: String(car.manufacturing_year ?? ""),
       mileage: String(car.last_mileage ?? ""),
       currentMileage: "",
@@ -691,10 +692,10 @@ export function AddCarDialog({
                               <div className="shrink-0">
                                 <LicensePlate
                                   plate={{
-                                    twoDigits: String(car.plate_first),
-                                    letter: car.plate_letter,
-                                    threeDigits: String(car.plate_second),
-                                    region: String(car.plate_region),
+                                    twoDigits: String(car.plate_first ?? ""),
+                                    letter: car.plate_letter ?? "ب",
+                                    threeDigits: String(car.plate_second ?? ""),
+                                    region: String(car.plate_region ?? ""),
                                   }}
                                   size="sm"
                                 />

@@ -33,6 +33,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { StaffManagementDialog } from "@/components/staff-management-dialog";
 
 import { LicensePlate } from "@/components/license-plate";
+import { NoPlateBadge } from "@/components/no-plate-badge"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet";
 import { ShowMoreButton } from "@/components/show-more";
 import useSWRInfinite from "swr/infinite";
@@ -348,6 +349,8 @@ function VisitCard({
           const plate = carToPlate(car);
           return plate ? (
             <LicensePlate plate={plate} />
+          ) : car ? (
+            <NoPlateBadge />
           ) : (
             <span className="font-mono text-sm font-bold tracking-widest">—</span>
           );

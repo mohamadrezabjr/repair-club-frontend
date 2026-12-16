@@ -3,7 +3,7 @@
  * قالب ستون‌ها انعطاف دارد تا دفترهای قدیمی با کمترین ویرایش وارد شوند.
  */
 import { mapByHeader } from "@/lib/csv"
-import { toEn } from "@/lib/format"
+import { normalizeFa, toEn } from "@/lib/format"
 import { parseDateToIso } from "@/lib/jalali"
 import type { VisitImportRow } from "@/lib/types"
 
@@ -98,6 +98,11 @@ export function parseMethod(text: string): "cash" | "card" | "transfer" | undefi
   return "cash"
 }
 
+/** متنِ خانه‌ی پلاک که یعنی «نمی‌دانیم» (یکسان‌سازی‌شده با normalizeFa) */
+const NO_PLATE_WORDS = new Set(["", "نامشخص", "نامعلوم", "ندارد", "بدون پلاک", "?", "؟", "-", "—", "_"])
+/** عنوان ردیف وقتی فقط مبلغ کل سرویس/اجرت معلوم است (همان فرم تکی) */
+export const LUMP_TITLE = "سرویس و اجرت (بدون ریز)"
+
 export interface ParsedHistoryRow {
   row: VisitImportRow
   /** خطاهایی که قبل از ارسال به سرور پیدا شد */
@@ -112,18 +117,20 @@ export function recordsToRows(rows: string[][]): { parsed: ParsedHistoryRow[]; m
     const iso = parseDateToIso(r.date)
     if (!iso) localErrors.push(r.date ? `تاریخ «${r.date}» قابل خواندن نیست (مثال: ۱۴۰۲/۰۸/۱۵).` : "تاریخ خالی است.")
 
-    let plate = r.plate ? parsePlateText(r.plate) : null
+    // پلاک خالی (یا «نامشخص»، «؟»، «-») ← سابقه‌ی «بدون پلاک» که بعداً پلاکش ثبت می‌شود
+    const plateUnknown = !r.plate_first?.trim() && NO_PLATE_WORDS.has(normalizeFa(r.plate ?? ""))
+    let plate = !plateUnknown && r.plate ? parsePlateText(r.plate) : null
     if (!plate && r.plate_first) {
       plate = { plate_first: toEn(r.plate_first), plate_letter: r.plate_letter, plate_second: toEn(r.plate_second), plate_region: toEn(r.plate_region) }
     }
-    if (!plate) localErrors.push(r.plate ? `پلاک «${r.plate}» قابل خواندن نیست (مثال: 12 ب 345 67).` : "پلاک خالی است.")
+    if (!plate && !plateUnknown) localErrors.push(`پلاک «${r.plate}» قابل خواندن نیست (مثال: 12 ب 345 67؛ اگر نمی‌دانید خالی بگذارید).`)
 
     const [first, ...rest] = r.owner.trim().split(/\s+/)
     let services = parseServices(r.services)
     const parts = parseParts(r.parts)
     // دفترهایی که فقط «مبلغ کل» دارند
     if (!services.length && !parts.length && money(r.total)) {
-      services = [{ title: r.description.trim().slice(0, 100) || "سرویس", price: money(r.total)! }]
+      services = [{ title: r.description.trim().slice(0, 100) || LUMP_TITLE, price: money(r.total)! }]
     }
 
     const row: VisitImportRow = {
@@ -132,6 +139,7 @@ export function recordsToRows(rows: string[][]): { parsed: ParsedHistoryRow[]; m
       plate_letter: plate?.plate_letter ?? "",
       plate_second: plate?.plate_second ?? "",
       plate_region: plate?.plate_region ?? "",
+      plate_unknown: plateUnknown,
       owner_phone: toEn(r.phone),
       owner_first_name: first ?? "",
       owner_last_name: rest.join(" "),
@@ -151,7 +159,7 @@ export function recordsToRows(rows: string[][]): { parsed: ParsedHistoryRow[]; m
       localErrors,
       display: {
         date: r.date,
-        plate: plate ? `${plate.plate_first} ${plate.plate_letter} ${plate.plate_second} - ${plate.plate_region}` : r.plate,
+        plate: plateUnknown ? "بدون پلاک" : plate ? `${plate.plate_first} ${plate.plate_letter} ${plate.plate_second} - ${plate.plate_region}` : r.plate,
         owner: r.owner || r.phone,
       },
     }

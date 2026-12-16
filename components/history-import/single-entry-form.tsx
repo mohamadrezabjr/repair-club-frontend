@@ -7,10 +7,13 @@
  * سرویس‌ها و قطعات از فهرست انتخاب می‌شوند یا همان‌جا با دسته‌شان به فهرست اضافه می‌شوند (مثل پذیرش).
  * قیمت هر ردیف، قیمتِ همان موقع است. قطعه‌ی انتخاب‌شده از موجودی فعلی کم نمی‌شود؛
  * قطعه‌ی جدید با موجودی ۰ و «فقط سوابق» ساخته می‌شود و در لیست خرید نمی‌آید.
+ *
+ * «پلاک را نمی‌دانم»: سابقه بدون پلاک ثبت می‌شود و بعداً از زبانه‌ی «بدون پلاک» پلاکش وارد می‌شود.
+ * «فقط مبلغ کل»: وقتی ریز سرویس‌ها در دفتر نوشته نشده، یک ردیف با مبلغ کل ثبت می‌شود.
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { CheckCircle2, History, Loader2, Plus, Save, Trash2, User as UserIcon } from "lucide-react"
+import { CheckCircle2, CircleHelp, History, Loader2, Plus, Save, Trash2, User as UserIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -23,6 +26,7 @@ import { fetchProductTypes, fetchProducts, fetchServiceCategories, fetchServices
 import { CategoryInput } from "@/components/category-input"
 import { CatalogPicker, stockNote, type CatalogItem } from "@/components/history-import/catalog-picker"
 import { getApiErrorMessage } from "@/lib/errors"
+import { LUMP_TITLE } from "@/lib/history-import"
 import { carModelLabel, formatToman, localIsoDate, normalizeFa, onlyDigits, toFa } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import type { ApiCar, Plate } from "@/lib/types"
@@ -47,6 +51,7 @@ const money = (s: string) => {
 export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
   const [date, setDate] = useState("")
   const [plate, setPlate] = useState<Plate>(EMPTY_PLATE)
+  const [plateUnknown, setPlateUnknown] = useState(false)
   const [car, setCar] = useState<ApiCar | null>(null)
   const [lookingUp, setLookingUp] = useState(false)
   const [phone, setPhone] = useState("")
@@ -54,6 +59,9 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
   const [model, setModel] = useState("")
   const [mileage, setMileage] = useState("")
   const [services, setServices] = useState<SvcLine[]>([NEW_SVC])
+  const [lumpSum, setLumpSum] = useState(false)
+  const [lumpTitle, setLumpTitle] = useState("")
+  const [lumpPrice, setLumpPrice] = useState("")
   const [parts, setParts] = useState<PartLine[]>([])
   const [discount, setDiscount] = useState("")
   const [fullyPaid, setFullyPaid] = useState(true)
@@ -80,7 +88,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
   const setSvc = (i: number, patch: Partial<SvcLine>) => setServices((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   const setPart = (i: number, patch: Partial<PartLine>) => setParts((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
-  const plateComplete =
+  const plateComplete = !plateUnknown &&
     plate.twoDigits.length === 2 && plate.threeDigits.length === 3 && plate.region.length === 2 && !!plate.letter
 
   // خودروی قبلاً ثبت‌شده را پیدا کن تا مشخصاتش دوباره پرسیده نشود
@@ -110,7 +118,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
     }
   }, [plateComplete, plate.twoDigits, plate.letter, plate.threeDigits, plate.region])
 
-  const servicesTotal = services.reduce((s, l) => s + num(l.price), 0)
+  const servicesTotal = lumpSum ? num(lumpPrice) : services.reduce((s, l) => s + num(l.price), 0)
   const partsTotal = parts.reduce((s, l) => s + num(l.price) * Math.max(1, num(l.quantity) || 1), 0)
   const total = servicesTotal + partsTotal - num(discount)
   const paidAmount = fullyPaid ? total : num(paid)
@@ -120,6 +128,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
 
   function resetForNext() {
     setPlate(EMPTY_PLATE)
+    setPlateUnknown(false)
     plateKey.current++
     setCar(null)
     setPhone("")
@@ -127,6 +136,9 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
     setModel("")
     setMileage("")
     setServices([NEW_SVC])
+    setLumpSum(false)
+    setLumpTitle("")
+    setLumpPrice("")
     setParts([])
     setDiscount("")
     setFullyPaid(true)
@@ -138,10 +150,11 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
   async function save() {
     if (!date) return toast.error("تاریخ مراجعه را انتخاب کنید")
     if (date > localIsoDate()) return toast.error("تاریخ نمی‌تواند در آینده باشد")
-    if (!plateComplete) return toast.error("پلاک را کامل وارد کنید")
-    const svc = services.filter((s) => s.title.trim() || num(s.price))
+    if (!plateUnknown && !plateComplete) return toast.error("پلاک را کامل وارد کنید یا «پلاک را نمی‌دانم» را بزنید")
+    if (lumpSum && !num(lumpPrice)) return toast.error("مبلغ کل سرویس و اجرت را وارد کنید")
+    const svc = lumpSum ? [] : services.filter((s) => s.title.trim() || num(s.price))
     const prt = parts.filter((p) => p.title.trim() || num(p.price))
-    if (!svc.length && !prt.length) return toast.error("حداقل یک سرویس یا قطعه با مبلغ وارد کنید")
+    if (!lumpSum && !svc.length && !prt.length) return toast.error("حداقل یک سرویس یا قطعه با مبلغ وارد کنید")
     if (svc.some((s) => !num(s.price) && s.price !== "0")) return toast.error("مبلغ همه‌ی سرویس‌ها را وارد کنید")
     if (prt.some((p) => !p.title.trim() || p.price === "")) return toast.error("نام و قیمت آن موقعِ همه‌ی قطعات را وارد کنید")
     if (total < 0) return toast.error("تخفیف از جمع بیشتر است")
@@ -154,22 +167,25 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
         [
           {
             date,
-            plate_first: plate.twoDigits,
-            plate_letter: plate.letter,
-            plate_second: plate.threeDigits,
-            plate_region: plate.region,
+            plate_first: plateUnknown ? "" : plate.twoDigits,
+            plate_letter: plateUnknown ? "" : plate.letter,
+            plate_second: plateUnknown ? "" : plate.threeDigits,
+            plate_region: plateUnknown ? "" : plate.region,
+            plate_unknown: plateUnknown,
             owner_phone: phone,
             owner_first_name: first ?? "",
             owner_last_name: rest.join(" "),
             car_model: model.trim(),
             mileage: onlyDigits(mileage) || null,
-            services: svc.map((s) => ({
-              title: s.title.trim() || "سرویس",
-              price: num(s.price),
-              service_id: s.serviceId,
-              new_service: !s.serviceId && s.addToCatalog && !!s.title.trim(),
-              category: s.category.trim(),
-            })),
+            services: lumpSum
+              ? [{ title: lumpTitle.trim() || LUMP_TITLE, price: num(lumpPrice) }]
+              : svc.map((s) => ({
+                  title: s.title.trim() || "سرویس",
+                  price: num(s.price),
+                  service_id: s.serviceId,
+                  new_service: !s.serviceId && s.addToCatalog && !!s.title.trim(),
+                  category: s.category.trim(),
+                })),
             parts: prt.map((p) => ({
               title: p.title.trim(),
               product_id: p.productId,
@@ -196,13 +212,13 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
         toast.warning("برای این خودرو در همین تاریخ قبلاً سابقه وارد شده؛ دوباره ثبت نشد.")
         return
       }
-      toast.success("سابقه ثبت شد — مورد بعدی را وارد کنید")
+      toast.success(plateUnknown ? "سابقه بدون پلاک ثبت شد؛ بعداً از زبانه‌ی «بدون پلاک» پلاکش را وارد کنید" : "سابقه ثبت شد — مورد بعدی را وارد کنید")
       // سرویس/کالا/دسته‌ی تازه‌ساخته در فهرست‌ها دیده شوند
       if (svc.some((x) => !x.serviceId && x.addToCatalog) || prt.some((x) => !x.productId && x.addToCatalog)) {
         for (const k of ["services-catalog", "inventory-products", "service-categories", "product-types"]) globalMutate(k)
       }
       setSession((s) => [
-        { plate: `${plate.twoDigits} ${plate.letter} ${plate.threeDigits} - ${plate.region}`, date, total },
+        { plate: plateUnknown ? "بدون پلاک" : `${plate.twoDigits} ${plate.letter} ${plate.threeDigits} - ${plate.region}`, date, total },
         ...s,
       ])
       resetForNext()
@@ -224,11 +240,29 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
             <JalaliDatePicker value={date} onChange={setDate} placeholder="مثلاً ۱۴۰۲/۰۸/۱۵" />
           </div>
           <div className="space-y-1.5">
-            <Label>پلاک <span className="text-destructive">*</span></Label>
-            <div className="flex flex-wrap items-center gap-3">
-              <LicensePlate key={plateKey.current} plate={plate} editable size="md" onPlateChange={setPlate} />
-              {lookingUp && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <Label>پلاک {!plateUnknown && <span className="text-destructive">*</span>}</Label>
+              <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={plateUnknown}
+                  onChange={(e) => { setPlateUnknown(e.target.checked); setPlate(EMPTY_PLATE); plateKey.current++ }}
+                  className="size-4 accent-primary"
+                />
+                پلاک را نمی‌دانم
+              </label>
             </div>
+            {plateUnknown ? (
+              <p className="flex items-start gap-2 rounded-lg border border-dashed border-amber-500/60 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-300">
+                <CircleHelp className="mt-0.5 size-4 shrink-0" />
+                سابقه بدون پلاک ثبت می‌شود. هر وقت پلاک معلوم شد، از زبانه‌ی «بدون پلاک» واردش کنید؛ اگر آن خودرو قبلاً ثبت شده باشد، سوابق خودکار به پرونده‌اش منتقل می‌شود.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <LicensePlate key={plateKey.current} plate={plate} editable size="md" onPlateChange={setPlate} />
+                {lookingUp && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              </div>
+            )}
           </div>
         </div>
 
@@ -279,7 +313,35 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
 
         {/* سرویس‌ها */}
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-semibold">سرویس‌ها / اجرت <span className="text-xs font-normal text-muted-foreground">(مبلغِ همان موقع)</span></legend>
+          <legend className="sr-only">سرویس‌ها / اجرت</legend>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="text-sm font-semibold">سرویس‌ها / اجرت <span className="text-xs font-normal text-muted-foreground">(مبلغِ همان موقع)</span></p>
+            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" checked={lumpSum} onChange={(e) => setLumpSum(e.target.checked)} className="size-4 accent-primary" />
+              فقط مبلغ کل (ریز ننوشته‌ام)
+            </label>
+          </div>
+          {lumpSum ? (
+            <div className="space-y-2 rounded-xl border border-border p-2.5">
+              <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
+                <Input
+                  value={lumpTitle}
+                  onChange={(e) => setLumpTitle(e.target.value)}
+                  placeholder="شرح (اختیاری)، مثلاً سرویس کامل"
+                  aria-label="شرح سرویس‌ها"
+                  className="basis-full sm:basis-0 sm:flex-1"
+                />
+                <PriceInput
+                  value={lumpPrice}
+                  onChange={setLumpPrice}
+                  placeholder="مبلغ کل سرویس و اجرت"
+                  aria-label="مبلغ کل سرویس و اجرت"
+                  wrapperClassName="min-w-0 flex-1 sm:w-56 sm:flex-none"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">یک ردیف با همین مبلغ ثبت می‌شود. قطعات را اگر جدا نوشته‌اید پایین وارد کنید؛ وگرنه خالی بماند.</p>
+            </div>
+          ) : (<>
           {services.map((s, i) => {
             const current = s.serviceId ? catalog.find((c) => c.id === s.serviceId) : null
             return (
@@ -323,6 +385,7 @@ export function SingleEntryForm({ onSaved }: { onSaved?: () => void }) {
           <Button variant="outline" size="sm" className="gap-1" onClick={() => setServices((l) => [...l, NEW_SVC])}>
             <Plus className="size-4" /> سرویس
           </Button>
+          </>)}
         </fieldset>
 
         {/* قطعات */}

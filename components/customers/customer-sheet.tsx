@@ -15,7 +15,7 @@ import { SmsDialog } from "@/components/customers/sms-dialog"
 import { useAuth } from "@/components/auth-provider"
 import { fetchCustomer, updateCustomer } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { carModelLabel, formatToman, onlyDigits, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
+import { carModelLabel, formatToman, onlyDigits, toFa, VISIT_STATUS_LABEL, plateText } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import { cn } from "@/lib/utils"
 
@@ -162,7 +162,7 @@ export function CustomerSheet({
               {data.cars.map((c) => (
                 <Link key={c.id} href={`/garage/cars/${c.id}`} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40">
                   <span className="flex items-center gap-2"><CarIcon className="size-4 text-muted-foreground" />{c.model ? carModelLabel(c.model) : "مدل نامشخص"}</span>
-                  <span className="text-muted-foreground">{toFa(c.plate_first)} {c.plate_letter} {toFa(c.plate_second)} - {toFa(c.plate_region)}</span>
+                  <span className="text-muted-foreground">{plateText(c)}</span>
                 </Link>
               ))}
             </section>

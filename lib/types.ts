@@ -84,11 +84,13 @@ export interface Car {
   in_garage: boolean
   last_visit_date: string | null
   last_mileage: number | null
-  plate_first: number
-  plate_letter: PlateLetter
-  plate_second: number
-  plate_region: number
-  plate_number: string
+  /** خالی فقط برای سوابق قبلی «بدون پلاک» (has_plate=false) */
+  plate_first: number | null
+  plate_letter: PlateLetter | null
+  plate_second: number | null
+  plate_region: number | null
+  plate_number: string | null
+  has_plate?: boolean
 }
 
 /** دسته‌بندی کالا (در کد قدیمی «نوع کالا») */
@@ -300,8 +302,9 @@ export const PLATE_LETTERS = [
 ]
 
 // تبدیل فیلدهای پلاک خودرو به شیء Plate برای کامپوننت LicensePlate
+// خودروی «بدون پلاک» (سوابق قبلی) ← null؛ جایش <NoPlateBadge /> نشان داده می‌شود
 export function carToPlate(car: Car | null | undefined): Plate | null {
-  if (!car) return null
+  if (!car || car.has_plate === false || car.plate_first == null) return null
   return {
     twoDigits: String(car.plate_first ?? ""),
     letter: car.plate_letter ?? "ب",
@@ -550,6 +553,8 @@ export interface VisitImportRow {
   plate_letter: string
   plate_second: number | string
   plate_region: number | string
+  /** پلاک را نمی‌دانیم؛ بعداً از «بدون پلاک» ثبت می‌شود */
+  plate_unknown?: boolean
   owner_phone?: string
   owner_first_name?: string
   owner_last_name?: string
@@ -605,7 +610,7 @@ export interface Debtor {
   created_at: string
   invoice_number: number | null
   plate_number: string | null
-  car: { plate_first: number; plate_letter: string; plate_second: number; plate_region: number } | null
+  car: { plate_first: number | null; plate_letter: string | null; plate_second: number | null; plate_region: number | null } | null
   owner_name: string | null
   owner_phone: string | null
   total_amount: number
@@ -623,7 +628,7 @@ export interface DebtorVisit {
   delivered: boolean
   created_at: string
   delivered_at: string | null
-  car: { plate_first: number; plate_letter: string; plate_second: number; plate_region: number; model: string | null } | null
+  car: { plate_first: number | null; plate_letter: string | null; plate_second: number | null; plate_region: number | null; model: string | null } | null
   services: { title: string; price: number }[]
   products: { title: string; quantity: number; unit_price: number; total: number }[]
   discount: number
@@ -1171,4 +1176,24 @@ export interface PendingSms {
   visit_status: string | null
   plate: string | null
   customer: string | null
+}
+
+// ─── سوابق قبلی «بدون پلاک» ─────────────────────────────────────────────────
+export interface MissingPlateCar {
+  id: number
+  plate: string
+  owner: string | null
+  model: string | null
+  year: number | null
+  visit_count: number
+  visits: { id: number; date: string; is_imported: boolean; total_amount: number; mileage: number | null; items: string[]; description: string | null }[]
+}
+
+export interface SetPlateResult {
+  /** فقط در dry_run: خودرویی که همین پلاک را دارد (سوابق به آن منتقل می‌شود) */
+  merge_into?: { id: number; plate: string; owner: string | null; model: string | null; year: number | null; visit_count: number } | null
+  merged?: boolean
+  owner_conflict?: boolean
+  moved_visits?: number
+  car: { id: number; plate: string; owner: string | null; model: string | null; year: number | null; visit_count: number }
 }

@@ -10,6 +10,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { LicensePlate } from "@/components/license-plate"
+import { NoPlateBadge } from "@/components/no-plate-badge"
 import type { Visit } from "@/lib/types"
 import { carToPlate } from "@/lib/types"
 import { formatToman, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
@@ -47,7 +48,7 @@ export function VisitReadonlyCard({ visit }: { visit: Visit }) {
       {/* پلاک */}
       {(() => {
         const plate = carToPlate(car)
-        return plate ? <LicensePlate plate={plate} size="md" /> : null
+        return plate ? <LicensePlate plate={plate} size="md" /> : car ? <NoPlateBadge /> : null
       })()}
 
       {/* کیلومتر */}

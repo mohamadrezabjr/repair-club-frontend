@@ -56,6 +56,7 @@ import {
   TRANSMISSION_TYPE_LABEL, onlyDigits } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { LicensePlate } from "@/components/license-plate"
+import { NoPlateBadge } from "@/components/no-plate-badge"
 import { updateVisit, updateCar, fetchVisit, patchVisit } from "@/lib/api"
 import useSWR from "swr"
 import Link from "next/link"
@@ -380,6 +381,8 @@ export function VisitDetailSheet({
                 const plate = carToPlate(car)
                 return plate ? (
                   <LicensePlate plate={plate} />
+                ) : car ? (
+                  <NoPlateBadge />
                 ) : (
                   <p className="text-xs text-muted-foreground">پلاک ثبت نشده</p>
                 )

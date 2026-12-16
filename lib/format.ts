@@ -63,6 +63,21 @@ export function carModelLabel(
   return [m.make, m.model, m.model_year].filter(Boolean).join(" ") || "—"
 }
 
+type PlateFields = {
+  plate_first?: number | string | null
+  plate_letter?: string | null
+  plate_second?: number | string | null
+  plate_region?: number | string | null
+}
+
+/** «۱۲ ب ۳۴۵ - ۶۷»؛ خودروی سوابق قبلی که پلاکش معلوم نیست ← «بدون پلاک» */
+export function plateText(c: PlateFields | null | undefined): string {
+  if (!c) return ""
+  if (c.plate_first == null || c.plate_second == null || c.plate_region == null || !c.plate_letter) return "بدون پلاک"
+  const pad = (v: number | string, n: number) => toFa(String(v).padStart(n, "0"))
+  return `${pad(c.plate_first, 2)} ${c.plate_letter} ${pad(c.plate_second, 3)} - ${pad(c.plate_region, 2)}`
+}
+
 export function formatToman(value: number): string {
   const safeValue = value ?? 0;
   return toFa(safeValue.toLocaleString("en-US")) + " تومان"

@@ -30,6 +30,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { MobileNav } from "@/components/mobile-nav"
 
 import { LicensePlate } from "@/components/license-plate"
+import { NoPlateBadge } from "@/components/no-plate-badge"
 import { VisitReadonlySheet } from "@/components/visit-readonly-sheet"
 import { useAuth } from "@/components/auth-provider"
 import { searchVisitsPage, type VisitSearchParams } from "@/lib/api"
@@ -378,6 +379,8 @@ function VisitCard({
           const plate = carToPlate(car)
           return plate ? (
             <LicensePlate plate={plate} />
+          ) : car ? (
+            <NoPlateBadge />
           ) : (
             <span className="font-mono text-sm font-bold tracking-widest">—</span>
           )

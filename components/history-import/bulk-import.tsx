@@ -144,7 +144,8 @@ export function BulkImport({ onSaved }: { onSaved?: () => void }) {
         <ol className="list-inside list-decimal space-y-1 text-sm text-muted-foreground">
           <li>فایل نمونه را دانلود و در اکسل باز کنید؛ هر ردیف = یک مراجعه.</li>
           <li>
-            تاریخ شمسی (مثل ۱۴۰۲/۰۸/۱۵)، پلاک در یک ستون (مثل <span dir="ltr">12 ب 345 67</span>).
+            تاریخ شمسی (مثل ۱۴۰۲/۰۸/۱۵)، پلاک در یک ستون (مثل <span dir="ltr">12 ب 345 67</span>)؛
+            اگر پلاک را نمی‌دانید خانه‌اش را خالی بگذارید (بعداً از زبانه‌ی «بدون پلاک» ثبت می‌شود).
             سرویس‌ها و قطعات را با «+» جدا کنید: <span className="font-mono text-xs">تعویض روغن:150000 + بالانس:200000</span> — قطعه با تعداد:
             <span className="font-mono text-xs"> فیلتر×2:120000</span> (قیمت واحد). اگر فقط مبلغ کل را دارید، ستون «مبلغ کل» کافی است.
           </li>

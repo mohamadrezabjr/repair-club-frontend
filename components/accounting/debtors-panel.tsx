@@ -19,15 +19,13 @@ import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import { fetchDebtorCustomers, fetchVisit } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { formatToman, matchesSearch, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
+import { formatToman, matchesSearch, toFa, VISIT_STATUS_LABEL, plateText } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import { cn } from "@/lib/utils"
 import type { DebtorCustomer, DebtorCustomersResponse, DebtorVisit, Visit } from "@/lib/types"
 
 type Sort = "amount" | "oldest" | "count"
 
-const plateText = (c: DebtorVisit["car"]) =>
-  c ? `${toFa(c.plate_first)} ${c.plate_letter} ${toFa(c.plate_second)} - ${toFa(c.plate_region)}` : ""
 
 /** سن بدهی: هرچه قدیمی‌تر، رنگ هشدار پررنگ‌تر */
 function AgeBadge({ days }: { days: number }) {

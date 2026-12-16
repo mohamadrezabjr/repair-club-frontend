@@ -2,18 +2,21 @@
 
 import { use, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import useSWR from "swr"
 import { ArrowRight, Car as CarIcon, Loader2, Phone, User as UserIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { LicensePlate } from "@/components/license-plate"
+import { NoPlateBadge } from "@/components/no-plate-badge"
+import { SetPlateDialog } from "@/components/set-plate-dialog"
 import { RequireAdmin } from "@/components/require-admin"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import { ShowMoreButton, useShowMore } from "@/components/show-more"
 import { fetchCarHistory } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
-import { carModelLabel, formatToman, toFa, VISIT_STATUS_LABEL } from "@/lib/format"
+import { carModelLabel, formatToman, toFa, VISIT_STATUS_LABEL, plateText } from "@/lib/format"
 import { formatJalaliDate } from "@/lib/jalali"
 import { carToPlate, type Visit } from "@/lib/types"
 
@@ -29,6 +32,8 @@ export default function CarProfilePage({ params }: { params: Promise<{ id: strin
 function CarProfile({ carId }: { carId: number }) {
   const { data, error, isLoading, mutate } = useSWR(["car-history", carId], () => fetchCarHistory(carId))
   const [openId, setOpenId] = useState<number | null>(null)
+  const [plateOpen, setPlateOpen] = useState(false)
+  const router = useRouter()
   const openVisit: Visit | null = data?.visits.find((v) => v.id === openId) ?? null
   const visitsShown = useShowMore(data?.visits ?? [], 15, carId)
 
@@ -67,7 +72,21 @@ function CarProfile({ carId }: { carId: number }) {
         {/* مشخصات */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card className="gap-3 p-5 md:col-span-1">
-            {plate && <LicensePlate plate={plate} />}
+            {plate ? (
+              <LicensePlate plate={plate} />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <NoPlateBadge />
+                <Button size="sm" className="h-9" onClick={() => setPlateOpen(true)}>ثبت پلاک</Button>
+                <SetPlateDialog
+                  carId={car.id}
+                  open={plateOpen}
+                  onOpenChange={setPlateOpen}
+                  summary={`${carModelLabel(car.model)}${ownerName ? ` · ${ownerName}` : ""}`}
+                  onDone={(id, merged) => (merged ? router.replace(`/garage/cars/${id}`) : mutate())}
+                />
+              </div>
+            )}
             <div className="space-y-1.5 text-sm">
               <p className="flex items-center gap-2"><CarIcon className="size-4 text-muted-foreground" /> {carModelLabel(car.model)}</p>
               {car.manufacturing_year && <p className="text-muted-foreground">سال ساخت: {toFa(car.manufacturing_year)}</p>}
@@ -86,7 +105,7 @@ function CarProfile({ carId }: { carId: number }) {
                 <p className="mb-1 text-xs text-muted-foreground">خودروهای دیگر این مشتری</p>
                 {other_cars.map((c) => (
                   <Link key={c.id} href={`/garage/cars/${c.id}`} className="block text-primary hover:underline">
-                    {carModelLabel(c.model)} — {toFa(c.plate_first)} {c.plate_letter} {toFa(c.plate_second)}
+                    {carModelLabel(c.model)} — {plateText(c)}
                   </Link>
                 ))}
               </div>

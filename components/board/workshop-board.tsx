@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { LicensePlate } from "@/components/license-plate"
+import { NoPlateBadge } from "@/components/no-plate-badge"
 import { VisitDetailSheet } from "@/components/visit-detail-sheet"
 import { fetchBoardStats, fetchVisitsByStatus, updateVisit } from "@/lib/api"
 import { getApiErrorMessage } from "@/lib/errors"
@@ -315,7 +316,7 @@ function BoardCard({
               <UserIcon className="size-3" /> {ownerName || (owner?.phone ? toFa(owner.phone) : "بدون مالک")}
             </p>
           </div>
-          {plate && <LicensePlate plate={plate} size="sm" />}
+          {plate ? <LicensePlate plate={plate} size="sm" /> : v.car && <NoPlateBadge size="sm" />}
         </div>
 
         {total > 0 && (
