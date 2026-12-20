@@ -836,6 +836,8 @@ export interface AuditLog {
   model_label: string
   object_id: string
   object_repr: string
+  /** {فیلد: [نام فارسی، قبل، بعد]} */
+  changes_display?: Record<string, [string, unknown, unknown]>
   changes: Record<string, [unknown, unknown]>
   created_at: string
 }

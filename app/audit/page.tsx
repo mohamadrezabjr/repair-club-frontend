@@ -23,6 +23,15 @@ const MODELS: [string, string][] = [
   ["inventory_app.Product", "کالا"],
   ["inventory_app.StockEntry", "ورود کالا"],
   ["inventory_app.SupplierPayment", "پرداخت به تأمین‌کننده"],
+  ["inventory_app.Supplier", "تأمین‌کننده"],
+  ["inventory_app.StockAdjustment", "اصلاح موجودی"],
+  ["garage_app.Staff", "سرویس‌کار"],
+  ["payroll_app.PayrollSettings", "تنظیمات حقوق و دستمزد"],
+  ["payroll_app.StaffPayProfile", "قرارداد سرویس‌کار"],
+  ["payroll_app.PayItem", "کارکرد / مساعده"],
+  ["payroll_app.Loan", "وام"],
+  ["payroll_app.PayRun", "فیش حقوق ماه"],
+  ["payroll_app.PayRunLine", "فیش حقوق سرویس‌کار"],
 ]
 
 const ACTION_STYLE: Record<string, string> = {
@@ -111,7 +120,9 @@ function AuditLogView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className={ACTION_STYLE[l.action]}>{l.action_display}</Badge>
                     <span className="font-medium">{l.model_label}</span>
-                    <span className="text-muted-foreground">#{toFa(l.object_id)} — {l.object_repr}</span>
+                    {l.object_repr && l.object_repr !== l.model_label && (
+                      <span className="text-muted-foreground">{toFa(l.object_repr)}</span>
+                    )}
                   </div>
                   <span className="text-xs text-muted-foreground">
                     {fmtDateTime(l.created_at)} · {l.user_phone ? toFa(l.user_phone) : "سیستم"}
@@ -119,11 +130,14 @@ function AuditLogView() {
                 </div>
                 {l.action === "update" && Object.keys(l.changes).length > 0 && (
                   <ul className="mt-2 space-y-0.5 text-xs">
-                    {Object.entries(l.changes).map(([field, [from, to]]) => (
-                      <li key={field} className="text-muted-foreground">
-                        <span className="font-mono">{field}</span>: {fmtValue(from)} ← {fmtValue(to)}
-                      </li>
-                    ))}
+                    {Object.entries(l.changes).map(([field, [from, to]]) => {
+                      const [label, a, b] = l.changes_display?.[field] ?? [field, from, to]
+                      return (
+                        <li key={field} className="text-muted-foreground">
+                          <span className="font-medium text-foreground">{label}</span>: {fmtValue(a)} ← {fmtValue(b)}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </li>
